@@ -1171,8 +1171,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 
     function fromPrimary(d) {
       return (d.hits || []).filter(function (p) { return p.code && p.product_name; }).map(function (p) {
-        var b = Array.isArray(p.brands) ? p.brands[0] : (p.brands || "").split(",")[0];
-        return { code: p.code, name: p.product_name, brand: b };
+        return { code: p.code, name: p.product_name, brand: offBrand(p.brands) };
       });
     }
     function fromBackup(d) {
@@ -2393,7 +2392,17 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
      labelled as such because organic doesn't mean healthier. */
   var COUNTRY_TAG = { us: "en:united-states", in: "en:india", au: "en:australia", gb: "en:united-kingdom" };
   var AMAZON_HOST = { us: "www.amazon.com", in: "www.amazon.in", au: "www.amazon.com.au", gb: "www.amazon.co.uk" };
-  var ORGANIC_WANT = 'labels_tags:"en:organic"';
+  /* Open Food Facts' search service names its fields categories, labels and countries (not *_tags), and prefixes brands with "xx:" */
+  var ORGANIC_WANT = 'labels:"en:organic"';
+  function offBrand(b) { return String(Array.isArray(b) ? b[0] || "" : (b || "").split(",")[0]).replace(/^[a-z]{2}:/, "").trim(); }
+  function offHit(x) {
+    x.labels_tags = x.labels_tags || x.labels || [];
+    x.allergens_tags = x.allergens_tags || x.allergens || [];
+    x.traces_tags = x.traces_tags || x.traces || [];
+    if (!Array.isArray(x.additives_tags)) x.additives_tags = Array.isArray(x.additives) ? x.additives : typeof x.additives_n === "number" ? new Array(x.additives_n).fill("") : x.additives_tags;
+    x.brands = offBrand(x.brands);
+    return x;
+  }
   function loadAlternatives(p, card, isOrganic) {
     var allCats = (p.categories_tags || []).filter(function (c) { return /^en:[a-z0-9-]+$/.test(c); });
     /* The first two category levels ("snacks", "beverages") are too broad to compare within */
@@ -2410,12 +2419,12 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       : grade > "a" ? "nutriscore_grade:(" + "abcde".slice(0, "abcde".indexOf(grade)).split("").join(" OR ") + ")"
       : !nova && !grade && !isOrganic ? ORGANIC_WANT : "";
     var anchor = function () { return card.querySelector(".linkish:not(.cmp-start)") || null; };
-    var base = "/api/off-search?page_size=20&sort_by=-unique_scans_n&fields=code,product_name,brands,image_front_small_url,nova_group,nutriscore_grade,additives_tags,labels_tags,allergens_tags,traces_tags,ingredients_analysis_tags,nutrient_levels&q=";
+    var base = "/api/off-search?page_size=20&sort_by=-unique_scans_n&fields=code,product_name,brands,image_front_small_url,nova_group,nutriscore_grade,additives_n,labels,allergens,traces,ingredients_analysis_tags,nutrient_levels&q=";
     function facts(x) {
       var n = Number(x.nova_group), g = String(x.nutriscore_grade || "").toLowerCase();
       return { nova: n >= 1 && n <= 4 ? n : 0, grade: /^[a-e]$/.test(g) ? g : "", organic: (x.labels_tags || []).some(function (t) { return ORGANIC_TAGS.indexOf(t) !== -1; }), adds: Array.isArray(x.additives_tags) ? x.additives_tags.length : null };
     }
-    function brandOf(x) { return String(Array.isArray(x.brands) ? x.brands[0] || "" : (x.brands || "").split(",")[0]).trim(); }
+    function brandOf(x) { return offBrand(x.brands); }
     function why(x) {
       var f = facts(x), r = [];
       if (nova && f.nova && f.nova < nova) r.push("Less processed");
@@ -2429,10 +2438,10 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     function find(q, organicOnly, catList) {
       var max = organicOnly ? 4 : 3, picked = [], have = {};
       function query(cat, withCountry) {
-        var s = 'categories_tags:"' + cat + '" AND ' + q + (withCountry ? ' AND countries_tags:"' + COUNTRY_TAG[country] + '" AND lang:"en"' : "");
+        var s = 'categories:"' + cat + '" AND ' + q + (withCountry ? ' AND countries:"' + COUNTRY_TAG[country] + '" AND lang:"en"' : "");
         return fetchJson(base + encodeURIComponent(s)).then(function (d) {
           var seen = {};
-          return (d.hits || []).filter(function (x) {
+          return (d.hits || []).map(offHit).filter(function (x) {
             if (!x.code || x.code === p.code || !x.product_name) return false;
             if (!organicOnly && (!x.image_front_small_url || !brandOf(x))) return false; /* skip half-entered records */
             var key = (brandOf(x) + "|" + x.product_name).toLowerCase();
