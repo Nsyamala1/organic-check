@@ -331,15 +331,31 @@ async function opssRecalls(since) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(md || "")) date = md;
       }
     } catch (e) { /* the search result alone still names the product */ }
-    const line = (k) => { const m = new RegExp("^" + k + ":\\s*(.+)$", "mi").exec(body); return m ? m[1] : ""; };
-    const cell = (k, stops) => { const m = new RegExp(k + "\\s*([\\s\\S]*?)(?=" + stops + "|\\n|$)").exec(body); return m ? m[1] : ""; };
+    /* The body is HTML: table rows become "label \t value" lines, other blocks become lines */
+    const text = body.replace(/<br\s*\/?>/gi, "\n").replace(/<\/t[hd]>/gi, "\t").replace(/<\/(p|h\d|li|tr|div|table)>/gi, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ").replace(/&#39;|&rsquo;/g, "’").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const line = (k) => { const re = new RegExp("^" + k + ":\\s*(.+)$", "i"); for (const l of lines) { const m = re.exec(l); if (m) return m[1]; } return ""; };
+    const cell = (k) => { const re = new RegExp("^" + k + "$", "i"); for (const l of lines) { const c = l.split("\t").map((x) => x.trim()); if (c.length > 1 && re.test(c[0])) return c[1]; } return ""; };
+    /* Batch codes often sit in a column under a "Batch code" heading rather than in a label row */
+    const column = (k) => {
+      const re = new RegExp("^" + k + "$", "i"), got = [];
+      for (let i = 0; i < lines.length; i++) {
+        const head = lines[i].split("\t").map((x) => x.trim()), j = head.findIndex((h) => re.test(h));
+        if (j < 1) continue;
+        for (let r = i + 1; r < lines.length; r++) { const c = lines[r].split("\t").map((x) => x.trim()); if (c.length <= j) break; if (c[j]) got.push(c[j]); }
+        if (got.length) break;
+      }
+      return got.join(", ");
+    };
     const title = String(x.title || "").replace(/^Product (?:Recall|Safety Report|Safety Alert):\s*/i, "").replace(/\s*\([^)]*\d{4}-\d{4}[^)]*\)\s*$/, "");
     const psd = /(\d{4}-\d{4}[a-z]?)/i.exec(x.title || "");
+    const risk = /presenting (?:a |an )?(.+?)\.?\s*$/i.exec(String(x.description || ""));
     out.push({
       id: "opss-" + (psd ? psd[1] : x.link.split("/").pop()), src: "OPSS", kind: "cosmetic", date,
-      title: clip(title, 200), product: clip(line("Product") || title, 600), firm: clip(cell("Brand", "Batch|Barcode|Country|Model|Product Description|Type"), 120),
-      reason: clip(line("Hazard") || x.description, 300), codes: clip(cell("Batch(?:es| numbers?)?", "Country|Product Description|Barcode|Model|Brand"), 300),
-      cls: String(x.product_alert_type || ""), upcs: extractUpcs(cell("Barcodes?", "Batch|Country|Product Description|Model|Brand") + " " + line("Product")),
+      title: clip(title, 200), product: clip(line("Product") || title, 600), firm: clip(cell("Brand( ?name)?"), 120),
+      reason: clip(line("Hazard") || (risk ? "A " + risk[1] : ""), 300), codes: clip([cell("Batch(es)?( (numbers?|codes?))?"), column("Batch(es)?( (numbers?|codes?))?")].find((v) => /\d/.test(v)) || "", 300),
+      cls: String(x.product_alert_type || ""), upcs: extractUpcs(cell("Barcodes?( numbers?)?") + " " + line("Product")),
       url: GOVUK_BASE === "https://www.gov.uk" ? "https://www.gov.uk" + x.link : ""
     });
   }
