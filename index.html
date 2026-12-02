@@ -279,6 +279,20 @@ button.linkish { align-self: flex-start; min-height: 44px; padding: 10px 18px; b
 .hist .badge.unk { background: var(--bg); color: var(--muted); }
 button.textbtn { min-height: 40px; padding: 6px 4px; border: 0; background: transparent; color: var(--leaf); font: 600 0.88rem var(--font-body); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .alt:hover, .hist:hover { background: var(--good-bg); } }
+/* Recall alerts */
+#recalls { display: flex; flex-direction: column; gap: 10px; }
+#recalls .recall-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#recalls h2 { margin: 0; font: 700 1.05rem var(--font-display); }
+.recall { border-radius: 18px; padding: 14px 16px; border: 1.5px solid var(--mid); background: var(--mid-bg); display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+.recall.sure { border-color: var(--bad); background: var(--bad-bg); }
+.recall .k { font: 500 0.7rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mid); }
+.recall.sure .k { color: var(--bad); }
+.recall .what { font: 700 1rem/1.3 var(--font-display); color: var(--ink); overflow-wrap: anywhere; }
+.recall p { margin: 0; overflow-wrap: anywhere; }
+.recall .lot { font-size: 0.85rem; color: var(--muted); }
+.recall-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 4px; }
+.recall-acts a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.hist .badge.recall-b { background: var(--bad-bg); color: var(--bad); }
 .offline { padding: 10px 14px; border-radius: 14px; background: var(--mid-bg); color: var(--mid); font-size: 0.9rem; margin: 0; }
 
 /* Menu alerts, staff note, order */
@@ -440,6 +454,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 
   <main id="main">
   <section class="panel" id="panel-food" role="tabpanel" aria-labelledby="tab-food" tabindex="-1">
+    <div id="recalls" hidden></div>
     <div class="hero">
       <div>
         <div class="eyebrow">Packaged food</div>
@@ -672,6 +687,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 <script src="barcode-detector.js"></script>
 <script src="additives-data.js"></script>
 <script src="plu-data.js"></script>
+<script src="recall-match.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -904,6 +920,8 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     out.appendChild(card);
     reveal(card);
     saveHistory(p, organic.length > 0);
+    var rflag = recallFlagFor(p.code);
+    if (rflag) card.insertBefore(rflag, card.firstChild);
     var rep = el("p", "note report");
     rep.appendChild(document.createTextNode("Something wrong on this page? "));
     rep.appendChild(reportLink("Wrong info for product " + (p.code || "") + (pName(p) ? " (" + pName(p) + ")" : "")));
@@ -1645,6 +1663,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 
   $("country").addEventListener("change", function () {
     applyCountry(this.value, true);
+    loadRecalls();
     $("out").textContent = "";
     $("plu-out").textContent = "";
   });
@@ -1927,7 +1946,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     var h = readHistory().filter(function (x) { return x.code !== p.code; });
     h.unshift({ code: p.code, name: p.product_name || "Unnamed product", brand: (p.brands || "").split(",")[0], img: p.image_front_small_url || "", organic: organic, unk: !organic && isThin(p), grade: /^[a-e]$/.test(p.nutriscore_grade || "") ? p.nutriscore_grade : "", kind: kind || "food" });
     try { localStorage.setItem(HIST_KEY, JSON.stringify(h.slice(0, 30))); } catch (e) {}
-    drawHistory();
+    if (!recallData) loadRecalls(); else drawRecalls();
   }
   function drawHistory() {
     var box = $("history"), h = readHistory();
@@ -1947,12 +1966,94 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       if (x.img) { var im = el("img"); im.src = x.img; im.alt = ""; im.loading = "lazy"; b.appendChild(im); }
       b.appendChild(el("span", "", x.name + (x.brand && x.name.toLowerCase().indexOf(x.brand.toLowerCase()) === -1 ? " (" + x.brand + ")" : "")));
       if (x.grade) { var g = el("span", "grade " + x.grade, x.grade.toUpperCase()); g.setAttribute("aria-label", "Nutri-Score " + x.grade.toUpperCase()); g.title = "Nutri-Score " + x.grade.toUpperCase(); b.appendChild(g); }
-      b.appendChild(el("span", x.organic ? "badge ok" : x.unk ? "badge unk" : "badge", x.organic ? "Organic" : x.unk ? "Unknown" : "No label"));
+      if (recallCodes[x.code]) b.appendChild(el("span", "badge recall-b", "Recall?"));
+      else b.appendChild(el("span", x.organic ? "badge ok" : x.unk ? "badge unk" : "badge", x.organic ? "Organic" : x.unk ? "Unknown" : "No label"));
       b.addEventListener("click", function () { $("q").value = x.code; lookupCode(x.code); window.scrollTo(0, 0); });
       box.appendChild(b);
     });
   }
+  /* Recall alerts: when the app opens, recent scans are checked against official recall notices (US and UK).
+     The list comes from our server; matching happens here, so scan history stays on this phone. */
+  var RECALL_SEEN_KEY = "oc-recall-seen", recallData = null, recallFor = "", recallCodes = {}, recallHits = [], recallAsked = {};
+  var RECALL_WHO = { FDA: "the FDA", USDA: "USDA", FSA: "the Food Standards Agency" };
+  function readSeen() { try { return JSON.parse(localStorage.getItem(RECALL_SEEN_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function niceDate(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+    if (!m) return "";
+    try { return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }); } catch (e) { return d; }
+  }
+  function loadRecalls() {
+    var c = country;
+    if (c !== "us" && c !== "gb") { recallData = null; recallFor = ""; drawRecalls(); return; }
+    if (recallData && recallFor === c) { drawRecalls(); return; }
+    recallData = null;
+    drawRecalls();
+    if (!window.RecallMatch || !readHistory().length || recallAsked[c]) return;
+    recallAsked[c] = 1;
+    fetch("/api/recalls?c=" + c).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !Array.isArray(d.recalls)) { recallAsked[c] = 0; return; }
+      if (c !== country) return;
+      recallData = d; recallFor = c;
+      drawRecalls();
+    }).catch(function () { recallAsked[c] = 0; });
+  }
+  function recallCard(h) {
+    var r = h.recall, x = h.item, sure = h.how === "barcode", who = RECALL_WHO[r.src] || r.src;
+    var box = el("div", "recall" + (sure ? " sure" : ""));
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Possible recall: " + x.name);
+    box.appendChild(el("span", "k", "Possible recall" + (r.date ? " \u00b7 " + niceDate(r.date) : "")));
+    box.appendChild(el("span", "what", x.name + (x.brand && x.name.toLowerCase().indexOf(x.brand.toLowerCase()) === -1 ? " (" + x.brand + ")" : "")));
+    box.appendChild(el("p", "", sure
+      ? "A recall notice from " + who + " lists this product's barcode."
+      : "A recall notice from " + who + " names this brand and product: \u201c" + r.title + "\u201d. It gives no barcode, so it may be a different product."));
+    if (r.reason) box.appendChild(el("p", "", "Reason: " + r.reason.charAt(0).toLowerCase() + r.reason.slice(1).replace(/[.\s]*$/, ".")));
+    box.appendChild(el("p", "lot", (sure ? "Not every pack is affected. " : "") + "Compare the product, size, lot number and dates on your pack with the official notice." + (r.codes ? " It lists: " + r.codes : "")));
+    var acts = el("div", "recall-acts");
+    if (r.url) { var a = el("a", "", "Read the official notice"); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; acts.appendChild(a); }
+    var hide = el("button", "textbtn", "I've checked, hide this");
+    hide.type = "button";
+    hide.addEventListener("click", function () {
+      var seen = readSeen(), keys = Object.keys(seen);
+      if (keys.length > 300) keys.slice(0, 100).forEach(function (k) { delete seen[k]; });
+      seen[r.id + "|" + x.code] = 1;
+      try { localStorage.setItem(RECALL_SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+      drawRecalls();
+    });
+    acts.appendChild(hide);
+    box.appendChild(acts);
+    return box;
+  }
+  function drawRecalls() {
+    var box = $("recalls");
+    box.textContent = "";
+    recallCodes = {};
+    recallHits = [];
+    if (recallData && window.RecallMatch && recallFor === country) {
+      var seen = readSeen();
+      var items = readHistory().filter(function (x) { return (x.kind || "food") === "food"; });
+      recallHits = RecallMatch.match(items, recallData.recalls).filter(function (h) { return !seen[h.recall.id + "|" + h.item.code]; });
+    }
+    recallHits.forEach(function (h) { recallCodes[h.item.code] = 1; });
+    box.hidden = !recallHits.length;
+    if (recallHits.length) {
+      var top = el("div", "recall-top");
+      top.appendChild(el("h2", "", recallHits.length === 1 ? "Check one of your scans" : "Check " + recallHits.length + " of your scans"));
+      box.appendChild(top);
+      recallHits.slice(0, 5).forEach(function (h) { box.appendChild(recallCard(h)); });
+      if (recallHits.length > 5) box.appendChild(el("p", "note", recallHits.length - 5 + " more after you hide these."));
+      var names = recallData.sources.filter(function (s) { return s.ok; }).map(function (s) { return RECALL_WHO[s.name] || s.name; });
+      box.appendChild(el("p", "note", "Checked against recall notices from " + names.join(" and ") + " in the last six months. Not every recall reaches these lists, and a match is not proof your pack is affected."));
+    }
+    drawHistory();
+  }
+  /* The same alert inside a product page, when the product just scanned matches */
+  function recallFlagFor(code) {
+    var h = recallHits.filter(function (x) { return x.item.code === code; })[0];
+    return h ? recallCard(h) : null;
+  }
   drawHistory();
+  loadRecalls();
 
   /* Compare two products side by side. Each row picks the better value; the verdict lists the reasons in words. */
   var cmp = { a: null, b: null, pick: null, winner: null }, CMP_KEY = "oc-compare", cmpRestored = false;
