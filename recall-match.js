@@ -114,7 +114,14 @@
     });
   }
 
-  /* items: [{code, name, brand}]; recalls: [{id, upcs, title, product, firm, ...}]
+  /* A name match needs the same kind of product: a cosmetic or sunscreen recall only names-matches a cosmetic scan,
+     and a food recall only a food scan. A barcode match needs no such check. */
+  function sameKind(item, r) {
+    var personal = r.kind === "cosmetic" || r.kind === "drug";
+    return personal === ((item.kind || "food") === "cosmetic");
+  }
+
+  /* items: [{code, name, brand, kind}]; recalls: [{id, upcs, title, product, firm, ...}]
      returns [{item, recall, how: "barcode"|"name"}], barcode matches first, one entry per item and recall */
   function match(items, recalls) {
     var out = [], seen = {};
@@ -124,7 +131,7 @@
         if (seen[key]) return;
         var how = "";
         if (item.code && (r.upcs || []).some(function (u) { return codeMatches(item.code, u); })) how = "barcode";
-        else if (!(r.upcs || []).length && nameMatches(item, r)) how = "name";
+        else if (!(r.upcs || []).length && sameKind(item, r) && nameMatches(item, r)) how = "name";
         if (!how) return;
         seen[key] = 1;
         out.push({ item: item, recall: r, how: how });

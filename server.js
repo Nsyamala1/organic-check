@@ -208,12 +208,16 @@ function readMenu(req, res) {
     }
   });
 }
-/* Food recalls: US (FDA enforcement reports, USDA FSIS) and UK (Food Standards Agency alerts), last 180 days, cached 6h.
+/* Recalls: US (FDA food and drug enforcement reports, FDA cosmetic recall notices, USDA FSIS) and UK (Food Standards Agency alerts,
+   OPSS cosmetic recalls), last 180 days, cached 6h.
    The page matches them against its own scan history, so nothing about the person is sent here. */
 const { extractUpcs } = require("./recall-match");
 const FDA_BASE = process.env.FDA_BASE || "https://api.fda.gov";
 const FSIS_URL = process.env.FSIS_URL || "https://www.fsis.usda.gov/fsis/api/recall/v/1";
 const FSA_BASE = process.env.FSA_BASE || "https://data.food.gov.uk";
+const FDA_WEB = process.env.FDA_WEB || "https://www.fda.gov";
+const GOVUK_BASE = process.env.GOVUK_BASE || "https://www.gov.uk";
+const { readXlsx } = require("./xlsx-lite");
 const RECALL_DAYS = 180, RECALL_TTL = 6 * 3600e3;
 const recallCache = new Map(), recallInflight = new Map();
 const clip = (s, n) => { s = String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trim() + "…" : s; };
@@ -242,6 +246,102 @@ async function fdaRecalls(since) {
       });
     }
     if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+/* Sunscreen is an over-the-counter drug in the US, so its recalls are FDA drug enforcement reports. Only personal care
+   products are kept: the search narrows by product words, and prescription products are left out. */
+const DRUG_WORDS = ["sunscreen", "spf", "sunblock", "lotion", "cream", "sanitizer", "soap", "shampoo", "toothpaste", "deodorant", "antiperspirant", "wipes", "mouthwash", "acne", "balm", "wash", "cleanser"];
+async function fdaDrugRecalls(since) {
+  const from = since.replace(/-/g, ""), to = ymd(new Date()).replace(/-/g, "");
+  const out = [];
+  for (let skip = 0; skip < 3000; skip += 1000) {
+    const r = await fetch(FDA_BASE + "/drug/enforcement.json?search=report_date:[" + from + "+TO+" + to + "]+AND+product_description:(" + DRUG_WORDS.join("+OR+") + ")&sort=report_date:desc&limit=1000&skip=" + skip, { signal: AbortSignal.timeout(20000), headers: UA });
+    if (r.status === 404) break;
+    if (!r.ok) throw new Error("fda drugs " + r.status);
+    const d = await r.json();
+    const rows = d.results || [];
+    for (const x of rows) {
+      if (x.status === "Terminated") continue;
+      const desc = String(x.product_description || ""), of = x.openfda || {};
+      if (/\bRx\s*only\b/i.test(desc) || [].concat(of.product_type || []).some((t) => /PRESCRIPTION/i.test(t))) continue;
+      const date = /^\d{8}$/.test(x.report_date || "") ? x.report_date.slice(0, 4) + "-" + x.report_date.slice(4, 6) + "-" + x.report_date.slice(6) : "";
+      /* Barcodes come from the description and openFDA's own UPC field; lot codes can look like barcodes, so code_info is not used */
+      const upcs = [...new Set(extractUpcs(desc).concat([].concat(of.upc || []).map((u) => String(u).replace(/\D/g, "")).filter((u) => u.length >= 8)))];
+      out.push({
+        id: "fdad-" + x.recall_number, src: "FDA drugs", kind: "drug", date,
+        title: clip(desc.split(/,\s*(?:net\s+(?:wt|contents)|manufactured|distributed|made in|sold by)|\.\s|,?\s*\bUPC\b|,\s*\d+(?:\.\d+)?\s*(?:oz|ml|g|fl)\b/i)[0], 120), product: clip(desc, 600), firm: clip(x.recalling_firm, 120),
+        reason: clip(x.reason_for_recall, 300), codes: clip(x.code_info, 400), cls: x.classification || "",
+        upcs, url: /^\d+$/.test(x.event_id || "") ? "https://www.accessdata.fda.gov/scripts/ires/index.cfm?Event=" + x.event_id : ""
+      });
+    }
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+/* Cosmetic recalls are not in openFDA. FDA's recall notices table offers a spreadsheet export; rows marked
+   Cosmetics or Skin Care Products are kept. It gives no barcodes, so these only match by brand and product name. */
+async function fdaCosmeticRecalls(since) {
+  const r = await fetch(FDA_WEB + "/safety/recalls-market-withdrawals-safety-alerts/datatables-data?search_api_fulltext=&field_regulated_product_field=All&field_terminated_recall=All&page=&_format=xlsx",
+    { signal: AbortSignal.timeout(30000), headers: { "User-Agent": UA["User-Agent"], Accept: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
+  if (!r.ok) throw new Error("fda cosmetics " + r.status);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 20e6) throw new Error("fda cosmetics too large");
+  const rows = readXlsx(buf);
+  const head = (rows[0] || []).map((h) => String(h).toLowerCase());
+  const col = (name) => head.findIndex((h) => h.includes(name));
+  const iDate = col("date"), iBrand = col("brand"), iDesc = col("description"), iType = col("type"), iWhy = col("reason"), iFirm = col("company"), iTerm = col("terminated");
+  if ([iDate, iBrand, iDesc, iType].some((i) => i < 0)) throw new Error("fda cosmetics columns");
+  const out = [];
+  for (const row of rows.slice(1)) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(row[iDate] || "").trim());
+    if (!m) continue;
+    const date = m[3] + "-" + m[1] + "-" + m[2];
+    if (date < since || !/cosmetic|skin care/i.test(row[iType] || "") || (iTerm >= 0 && /terminated/i.test(row[iTerm] || ""))) continue;
+    const brand = clip(row[iBrand], 120), desc = clip(row[iDesc], 600);
+    out.push({
+      id: "fdac-" + date + "-" + (brand + " " + desc).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60), src: "FDA cosmetics", kind: "cosmetic", date,
+      title: clip((desc.toLowerCase().includes(brand.toLowerCase()) ? "" : brand + " ") + desc, 160), product: desc, firm: clip([brand, iFirm >= 0 ? row[iFirm] : ""].filter(Boolean).join(", "), 160),
+      reason: clip(iWhy >= 0 ? row[iWhy] : "", 300), codes: "", cls: "", upcs: [],
+      url: "https://www.fda.gov/safety/recalls-market-withdrawals-safety-alerts"
+    });
+  }
+  return out;
+}
+
+/* UK cosmetic recalls and safety reports from the Office for Product Safety and Standards, through GOV.UK's search and content APIs */
+async function opssRecalls(since) {
+  const r = await fetch(GOVUK_BASE + "/api/search.json?filter_format=product_safety_alert_report_recall&filter_product_category=cosmetics&order=-public_timestamp&count=60&fields=title,description,link,public_timestamp,product_alert_type",
+    { signal: AbortSignal.timeout(20000), headers: UA });
+  if (!r.ok) throw new Error("opss " + r.status);
+  const d = await r.json();
+  if (!Array.isArray(d.results)) throw new Error("opss shape");
+  const recent = d.results.filter((x) => String(x.public_timestamp || "").slice(0, 10) >= since && /^\/product-safety-alerts-reports-recalls\/[a-z0-9-]+$/.test(x.link || ""));
+  const out = [];
+  for (const x of recent) {
+    let body = "", date = String(x.public_timestamp || "").slice(0, 10);
+    try {
+      const c = await fetch(GOVUK_BASE + "/api/content" + x.link, { signal: AbortSignal.timeout(10000), headers: UA });
+      if (c.ok) {
+        const doc = await c.json();
+        body = String((doc.details && doc.details.body) || "");
+        const md = doc.details && doc.details.metadata && doc.details.metadata.product_recall_alert_date;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(md || "")) date = md;
+      }
+    } catch (e) { /* the search result alone still names the product */ }
+    const line = (k) => { const m = new RegExp("^" + k + ":\\s*(.+)$", "mi").exec(body); return m ? m[1] : ""; };
+    const cell = (k, stops) => { const m = new RegExp(k + "\\s*([\\s\\S]*?)(?=" + stops + "|\\n|$)").exec(body); return m ? m[1] : ""; };
+    const title = String(x.title || "").replace(/^Product (?:Recall|Safety Report|Safety Alert):\s*/i, "").replace(/\s*\([^)]*\d{4}-\d{4}[^)]*\)\s*$/, "");
+    const psd = /(\d{4}-\d{4}[a-z]?)/i.exec(x.title || "");
+    out.push({
+      id: "opss-" + (psd ? psd[1] : x.link.split("/").pop()), src: "OPSS", kind: "cosmetic", date,
+      title: clip(title, 200), product: clip(line("Product") || title, 600), firm: clip(cell("Brand", "Batch|Barcode|Country|Model|Product Description|Type"), 120),
+      reason: clip(line("Hazard") || x.description, 300), codes: clip(cell("Batch(?:es| numbers?)?", "Country|Product Description|Barcode|Model|Brand"), 300),
+      cls: String(x.product_alert_type || ""), upcs: extractUpcs(cell("Barcodes?", "Batch|Country|Product Description|Model|Brand") + " " + line("Product")),
+      url: GOVUK_BASE === "https://www.gov.uk" ? "https://www.gov.uk" + x.link : ""
+    });
   }
   return out;
 }
@@ -295,7 +395,8 @@ function loadRecalls(c) {
   if (hit && Date.now() - hit.at < RECALL_TTL) return Promise.resolve(hit.data);
   if (recallInflight.has(c)) return recallInflight.get(c);
   const since = ymd(new Date(Date.now() - RECALL_DAYS * 86400e3));
-  const jobs = c === "us" ? [["FDA", fdaRecalls], ["USDA", fsisRecalls]] : [["FSA", fsaRecalls]];
+  /* The order stays fixed: a failed source falls back to the last good copy at the same position */
+  const jobs = c === "us" ? [["FDA", fdaRecalls], ["USDA", fsisRecalls], ["FDA drugs", fdaDrugRecalls], ["FDA cosmetics", fdaCosmeticRecalls]] : [["FSA", fsaRecalls], ["OPSS", opssRecalls]];
   const p = Promise.all(jobs.map(([name, fn]) => fn(since).then((list) => ({ name, ok: true, list }), (e) => { console.error("recalls", name, e.message); return { name, ok: false, list: [] }; })))
     .then((parts) => {
       const data = { country: c, since, updated: new Date().toISOString(), sources: parts.map((x) => ({ name: x.name, ok: x.ok, count: x.list.length })), recalls: parts.flatMap((x) => x.list) };
@@ -332,7 +433,7 @@ http.createServer((req, res) => {
   if (p === "/api/recalls") return recalls(req, res);
   if (p === "/") p = "/index.html";
   const file = path.join(root, path.normalize(p));
-  if (!file.startsWith(root) || file.endsWith("server.js") || file.endsWith("safe-fetch.js") || file.endsWith("package.json")) { res.writeHead(404); return res.end("Not found"); }
+  if (!file.startsWith(root) || file.endsWith("server.js") || file.endsWith("safe-fetch.js") || file.endsWith("xlsx-lite.js") || file.endsWith("package.json")) { res.writeHead(404); return res.end("Not found"); }
   const ext = path.extname(file);
   const headers = { "Content-Type": types[ext] || "application/octet-stream", "Permissions-Policy": "camera=(self)", "Cache-Control": ext === ".html" || ext === ".webmanifest" || file.endsWith("sw.js") ? "no-cache" : "public, max-age=3600" };
   const send = (data, gz) => { if (gz) headers["Content-Encoding"] = "gzip"; headers["Vary"] = "Accept-Encoding"; res.writeHead(200, headers); res.end(data); };
