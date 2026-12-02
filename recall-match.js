@@ -54,13 +54,22 @@
     var m;
     while ((m = ctx.exec(text))) {
       m[1].split(/,|;|&|\/|\band\b|\bor\b/i).forEach(function (part) {
-        var d = part.replace(/[^\d]/g, "");
-        if (d.length <= 14) add(d);
+        /* Groups can run into the next number ("UPC: 8 57294 00722 8 60 count"), so also keep each
+           12-14 digit run of whole groups from the start, and an 11-digit one (a UPC printed without its check digit) */
+        var acc = "";
+        part.trim().split(/[\s\-]+/).forEach(function (t) {
+          acc += t.replace(/[^\d]/g, "");
+          if (acc.length >= 11 && acc.length <= 14) add(acc);
+        });
+        if (acc.length <= 14) add(acc);
         else part.trim().split(/\s+/).forEach(function (t) { add(t.replace(/[^\d]/g, "")); });
       });
     }
     var bare = /(?:^|[^\d\-])(\d{11,14})(?![\d\-])/g;
     while ((m = bare.exec(text))) add(m[1]);
+    /* UPC-A and EAN-13 printed in their usual groups without a label: "0 72360 00208 6", "4 056489 722458" */
+    var grouped = /(?:^|[^\d])(\d[ \-]\d{5}[ \-]\d{5}[ \-]\d|\d[ \-]\d{6}[ \-]\d{6})(?![\d])/g;
+    while ((m = grouped.exec(text))) add(m[1].replace(/\D/g, ""));
     return Object.keys(found);
   }
 
