@@ -919,9 +919,8 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     out.textContent = "";
     out.appendChild(card);
     reveal(card);
+    card.setAttribute("data-code", p.code || "");
     saveHistory(p, organic.length > 0);
-    var rflag = recallFlagFor(p.code);
-    if (rflag) card.insertBefore(rflag, card.firstChild);
     var rep = el("p", "note report");
     rep.appendChild(document.createTextNode("Something wrong on this page? "));
     rep.appendChild(reportLink("Wrong info for product " + (p.code || "") + (pName(p) ? " (" + pName(p) + ")" : "")));
@@ -2018,6 +2017,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       if (keys.length > 300) keys.slice(0, 100).forEach(function (k) { delete seen[k]; });
       seen[r.id + "|" + x.code] = 1;
       try { localStorage.setItem(RECALL_SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+      if (box.parentNode) box.parentNode.removeChild(box);
       drawRecalls();
     });
     acts.appendChild(hide);
@@ -2035,13 +2035,21 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       recallHits = RecallMatch.match(items, recallData.recalls).filter(function (h) { return !seen[h.recall.id + "|" + h.item.code]; });
     }
     recallHits.forEach(function (h) { recallCodes[h.item.code] = 1; });
-    box.hidden = !recallHits.length;
-    if (recallHits.length) {
+    /* The product on screen carries its own alert, so the list at the top leaves it out */
+    var onScreen = document.querySelector("#out [data-code]");
+    var showing = onScreen ? onScreen.getAttribute("data-code") : "";
+    var list = recallHits.filter(function (h) { return h.item.code !== showing; });
+    if (showing && !onScreen.querySelector(".recall")) {
+      var mine = recallFlagFor(showing);
+      if (mine) onScreen.insertBefore(mine, onScreen.firstChild);
+    }
+    box.hidden = !list.length;
+    if (list.length) {
       var top = el("div", "recall-top");
-      top.appendChild(el("h2", "", recallHits.length === 1 ? "Check one of your scans" : "Check " + recallHits.length + " of your scans"));
+      top.appendChild(el("h2", "", list.length === 1 ? (showing ? "Check another of your scans" : "Check one of your scans") : "Check " + list.length + " of your scans"));
       box.appendChild(top);
-      recallHits.slice(0, 5).forEach(function (h) { box.appendChild(recallCard(h)); });
-      if (recallHits.length > 5) box.appendChild(el("p", "note", recallHits.length - 5 + " more after you hide these."));
+      list.slice(0, 5).forEach(function (h) { box.appendChild(recallCard(h)); });
+      if (list.length > 5) box.appendChild(el("p", "note", list.length - 5 + " more after you hide these."));
       var names = recallData.sources.filter(function (s) { return s.ok; }).map(function (s) { return RECALL_WHO[s.name] || s.name; });
       box.appendChild(el("p", "note", "Checked against recall notices from " + names.join(" and ") + " in the last six months. Not every recall reaches these lists, and a match is not proof your pack is affected."));
     }
