@@ -1,6 +1,6 @@
 /* Organic Check offline support: app shell from cache, product lookups fall back to the last copy seen. */
-const VERSION = "oc-v13";
-const SHELL = ["/", "/barcode-detector.js", "/plu-data.js", "/additives-data.js", "/recall-match.js", "/manifest.webmanifest", "/icon-192.png"];
+const VERSION = "oc-v14";
+const SHELL = ["/", "/barcode-detector.js", "/plu-data.js", "/additives-data.js", "/recall-match.js", "/skin-check.js", "/manifest.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

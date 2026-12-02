@@ -256,6 +256,20 @@ button.linkish { align-self: flex-start; min-height: 44px; padding: 10px 18px; b
 .toggles input { width: 18px; height: 18px; margin: 0; accent-color: var(--leaf); }
 .toggles label:has(input:checked) { border-color: var(--leaf); background: var(--good-bg); color: var(--good); }
 .alerts { display: flex; flex-direction: column; gap: 8px; }
+.skin-flags { display: flex; flex-direction: column; gap: 8px; }
+.skin-flags h3 { margin: 0; font: 700 1rem var(--font-display); }
+.skin-flags ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.skin-flags li { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 12px; padding: 10px 12px; }
+.skin-flags li.high { border-left-color: var(--bad); }
+.skin-flags li.mid { border-left-color: var(--mid); }
+.skin-flags strong { font: 700 0.98rem/1.3 var(--font-display); }
+.skin-flags .found { display: block; font: 600 0.85rem/1.35 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }
+.skin-flags p { margin: 4px 0 0; font-size: 0.85rem; line-height: 1.4; color: var(--muted); }
+.ing mark { background: var(--mid-bg); color: var(--ink); border-radius: 4px; padding: 0 2px; }
+.ing mark.high { background: var(--bad-bg); }
+.ing mark.low { background: transparent; text-decoration: underline dotted; text-underline-offset: 3px; }
+.skin-alt { display: flex; flex-wrap: wrap; gap: 8px; }
+.skin-alt .find-online { min-height: 44px; }
 .flag.mid { border-color: var(--mid); background: var(--mid-bg); }
 .flag.mid strong { color: var(--mid); }
 .alts { display: flex; flex-direction: column; gap: 8px; }
@@ -493,6 +507,8 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
         <div class="toggles" id="prefs-meat"></div>
         <h3>Things to avoid</h3>
         <div class="toggles" id="prefs-avoid"></div>
+        <h3>Skin and personal care</h3>
+        <div class="toggles" id="prefs-skin"></div>
       </div>
     </details>
     <div id="history" hidden></div>
@@ -688,6 +704,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 <script src="additives-data.js"></script>
 <script src="plu-data.js"></script>
 <script src="recall-match.js"></script>
+<script src="skin-check.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -1020,27 +1037,127 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   /* Cosmetics: Open Beauty Facts, when the barcode is not a food */
   var COSMETIC_ORGANIC_RE = /organic|(^|:)bio($|-)|cosmos|ecocert|natrue|cosmebio|soil-association|demeter|bdih|icea/;
   function lookupCosmetic(code) {
-    return fetchJson("https://world.openbeautyfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,brands,labels_tags,ingredients_text,image_front_small_url")
+    return fetchJson("https://world.openbeautyfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,product_name_en,generic_name,brands,labels_tags,categories_tags,ingredients_analysis_tags,ingredients_text,image_front_small_url")
       .then(function (d) { return d.status === 1 && d.product ? d.product : null; })
       .catch(function () { return null; });
   }
+  /* Skincare: the ingredient list is read on this phone by skin-check.js. The notes say why people avoid something or what a regulator decided, never that a product is unsafe. */
+  var SUN_SHORT = { mineral: "Mineral sunscreen", chemical: "Chemical sunscreen", hybrid: "Mineral and chemical filters" };
+  function skinAlerts(p, a) {
+    if (!window.SkinCheck) return null;
+    var info = SkinCheck.profile(p, a, prefs);
+    if (!info) return null;
+    var box = el("div", "alerts");
+    if (info.bad.length) {
+      var f = el("div", "flag high");
+      f.appendChild(el("strong", "", "Not for you"));
+      f.appendChild(el("span", "", info.bad.join("; ").replace(/^./, function (c) { return c.toUpperCase(); }) + "."));
+      box.appendChild(f);
+      if (info.unsure.length) box.appendChild(el("p", "note", "Can't tell: " + info.unsure.join(", ") + "."));
+    } else {
+      var ok = el("div", "flag low");
+      ok.appendChild(el("strong", "", "Nothing you avoid is listed"));
+      ok.appendChild(el("span", "", (info.unsure.length ? "We can't tell about " + info.unsure.join(", ") + ". " : "") + "This is what Open Beauty Facts records, and it can be wrong or out of date. If you have an allergy, always read the pack."));
+      box.appendChild(ok);
+    }
+    return box;
+  }
+  function markedIngredients(text, marks) {
+    var pEl = el("p", "ing");
+    pEl.appendChild(document.createTextNode("Ingredients: "));
+    var at = 0;
+    marks.forEach(function (m) {
+      if (m.start < at) return;
+      if (m.start > at) pEl.appendChild(document.createTextNode(text.slice(at, m.start)));
+      pEl.appendChild(el("mark", m.tone, text.slice(m.start, m.end)));
+      at = m.end;
+    });
+    if (at < text.length) pEl.appendChild(document.createTextNode(text.slice(at)));
+    return pEl;
+  }
+  var SKIN_TYPE_RE = /(body lotion|hand cream|face cream|night cream|day cream|body wash|shower gel|face wash|cleanser|moisturi[sz]er|lotion|cream|serum|shampoo|conditioner|deodorant|soap|body butter|lip balm)/i;
   function renderCosmetic(p) {
     var tags = p.labels_tags || [];
     var org = tags.filter(function (t) { return COSMETIC_ORGANIC_RE.test(t); });
+    var a = window.SkinCheck ? SkinCheck.analyze(p) : { hasList: false, flags: [], marks: [], sunscreen: null, fragranceFree: false };
+    var name = p.product_name || p.product_name_en || p.generic_name || "";
     var card = el("div", "card");
+    card.setAttribute("data-code", p.code || "");
     var head = el("div", "prod");
     if (p.image_front_small_url) { var img = el("img"); img.src = p.image_front_small_url; img.alt = ""; head.appendChild(img); }
     var names = el("div");
-    names.appendChild(el("div", "name", p.product_name || p.product_name_en || p.generic_name || "Name not listed in the database"));
+    names.appendChild(el("div", "name", name || "Name not listed in the database"));
     if (p.brands) names.appendChild(el("div", "brand", p.brands));
     head.appendChild(names);
     card.appendChild(head);
-    card.appendChild(el("div", org.length ? "sticker" : "sticker no", org.length ? "Organic cosmetic label found" : "No organic label listed"));
-    card.appendChild(el("p", "note", "This is a cosmetic or personal care product. Data comes from Open Beauty Facts, which people edit, so a missing label can mean it was never entered."));
+
+    /* At a glance: organic label, sunscreen type, and how many often-avoided ingredients */
+    var glance = el("ul", "glance");
+    glance.setAttribute("aria-label", "At a glance");
+    var chip = function (text, tone) { glance.appendChild(el("li", tone || "", text)); };
+    chip(org.length ? "Organic label" : "No organic label", org.length ? "good" : "");
+    if (a.sunscreen && SUN_SHORT[a.sunscreen.type]) chip(SUN_SHORT[a.sunscreen.type]);
+    if (a.hasList) {
+      var worst = a.flags.some(function (f) { return f.tone === "high"; }) ? "bad" : a.flags.some(function (f) { return f.tone === "mid"; }) ? "mid" : "";
+      if (a.flags.length) chip(a.flags.length + (a.flags.length === 1 ? " ingredient" : " ingredients") + " often avoided", worst);
+      else chip("None of the usual concerns", "good");
+      if (a.fragranceFree) chip("No fragrance listed", "good");
+    } else chip("No ingredient list yet", "unk");
+    card.appendChild(glance);
+    var al = skinAlerts(p, a);
+    if (al) card.appendChild(al);
+
+    if (a.flags.length) {
+      var sec = el("div", "skin-flags");
+      sec.appendChild(el("h3", "", "Ingredients people often avoid"));
+      var ul = el("ul");
+      a.flags.forEach(function (f) {
+        var li = el("li", f.tone);
+        li.appendChild(el("strong", "", f.title));
+        li.appendChild(el("span", "found", f.found.join(", ")));
+        li.appendChild(el("p", "", f.why));
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+      card.appendChild(sec);
+    }
+    if (a.sunscreen) {
+      var s = a.sunscreen, txt = "";
+      if (s.type === "mineral") txt = "Mineral sunscreen: it uses " + s.mineral.join(" and ") + ". In 2019 the FDA proposed these two as the only filters with enough data to call safe and effective, and asked for more data on the rest.";
+      else txt = (s.type === "hybrid" ? "It mixes mineral filters (" + s.mineral.join(", ") + ") with chemical filters (" : "Chemical sunscreen: its filters are ") + s.chemical.join(", ") + (s.type === "hybrid" ? ")." : ".") + " The FDA has asked makers for more safety data on chemical filters, which is not the same as finding them unsafe. Whichever kind you pick, sunscreen you wear works better than none.";
+      card.appendChild(el("p", "note", txt));
+    }
     if (org.length) card.appendChild(el("p", "note", "Labels recorded: " + org.map(function (t) { return t.replace(/^[a-z]{2}:/, "").replace(/-/g, " "); }).join(", ") + ". Common organic cosmetic labels are COSMOS Organic, Ecocert, NATRUE and USDA Organic."));
     var lb = labelChips(tags.filter(function (t) { return org.indexOf(t) === -1; }), []);
     if (lb) card.appendChild(lb);
-    if (p.ingredients_text) card.appendChild(el("p", "ing", "Ingredients: " + p.ingredients_text));
+    if (a.hasList) card.appendChild(markedIngredients(String(p.ingredients_text), a.marks));
+    else if (p.ingredients_text) card.appendChild(el("p", "ing", "Ingredients: " + p.ingredients_text));
+    else if (p.code) {
+      var add = el("p", "note", "Nobody has added this product's ingredients to Open Beauty Facts yet, so we can't check them. ");
+      var link = el("a", "", "Add them on Open Beauty Facts");
+      link.href = "https://world.openbeautyfacts.org/product/" + encodeURIComponent(p.code); link.target = "_blank"; link.rel = "noopener noreferrer";
+      add.appendChild(link);
+      card.appendChild(add);
+    }
+    /* A plain search on Amazon, no affiliate tag, when an easy swap exists */
+    var host = AMAZON_HOST[country], alts = [];
+    if (host && a.sunscreen && a.sunscreen.type === "chemical") alts.push(["Find a mineral sunscreen", "mineral sunscreen" + (a.fragranceFree ? "" : " fragrance free")]);
+    else if (host && a.hasList && !a.fragranceFree) { var tm = SKIN_TYPE_RE.exec(name); if (tm) alts.push(["Find a fragrance-free " + tm[1].toLowerCase(), "fragrance free " + tm[1].toLowerCase()]); }
+    if (alts.length) {
+      var row = el("div", "skin-alt");
+      alts.forEach(function (x) {
+        var l = el("a", "find-online", x[0]);
+        l.href = "https://" + host + "/s?k=" + encodeURIComponent(x[1]);
+        l.target = "_blank"; l.rel = "noopener noreferrer";
+        l.setAttribute("aria-label", x[0] + " on Amazon (opens in a new tab)");
+        row.appendChild(l);
+      });
+      card.appendChild(row);
+    }
+    card.appendChild(el("p", "note", "Data comes from Open Beauty Facts, which people edit, so a list can be incomplete or out of date. These notes sum up why some people avoid an ingredient or what regulators decided; they are not a safety rating. If your skin reacts easily, patch-test first."));
+    var rp = el("p", "note");
+    rp.appendChild(reportLink("Skincare check: " + (name || "product") + " (" + (p.code || "") + ")"));
+    card.appendChild(rp);
     var out = $("out");
     out.textContent = "";
     out.appendChild(card);
@@ -1837,11 +1954,15 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   var MEATS = [["pork", "No pork"], ["beef", "No beef"], ["chicken", "No chicken or poultry"], ["lamb", "No lamb"], ["alcohol", "No alcohol"]];
   var ALLERGENS = [["milk", "Milk"], ["eggs", "Eggs"], ["nuts", "Tree nuts"], ["peanuts", "Peanuts"], ["soybeans", "Soy"], ["fish", "Fish"], ["crustaceans", "Shellfish"], ["sesame-seeds", "Sesame"], ["mustard", "Mustard"]];
   var AVOID = [["dyes", "Artificial colors"], ["sweeteners", "Artificial sweeteners"], ["highsugar", "High sugar"], ["upf", "Ultra-processed food"]];
+  /* Skin and personal care: only used for cosmetics, never sent with food or menu checks */
+  var SKIN = [["fragrance", "Fragrance"], ["parabens", "Parabens"], ["sulfates", "Sodium lauryl sulfate"], ["uvchem", "Chemical sunscreen filters"]];
+  var SKIN_KEYS = SKIN.map(function (x) { return x[0]; });
   var DYE_CODES = ["e102", "e104", "e110", "e122", "e123", "e124", "e127", "e129", "e131", "e132", "e133", "e142", "e143", "e151", "e155"];
   var SWEETENER_CODES = ["e950", "e951", "e952", "e954", "e955", "e961", "e962", "e969"];
   var prefs = {};
   try { prefs = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) { prefs = {}; }
   function prefsOn() { return Object.keys(prefs).filter(function (k) { return prefs[k]; }); }
+  function foodPrefsOn() { return prefsOn().filter(function (k) { return SKIN_KEYS.indexOf(k) === -1; }); }
   function drawToggles(boxId, items) {
     var box = $(boxId);
     box.textContent = "";
@@ -1859,14 +1980,14 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     });
   }
   function drawPrefs() {
-    drawToggles("prefs-diet", DIET); drawToggles("prefs-allergens", ALLERGENS); drawToggles("prefs-meat", MEATS); drawToggles("prefs-avoid", AVOID);
+    drawToggles("prefs-diet", DIET); drawToggles("prefs-allergens", ALLERGENS); drawToggles("prefs-meat", MEATS); drawToggles("prefs-avoid", AVOID); drawToggles("prefs-skin", SKIN);
     countPrefs();
   }
   function countPrefs() { var n = prefsOn().length; $("prefs-count").textContent = n ? n + " on" : "Off"; }
   drawPrefs();
 
   function alertInfo(p) {
-    var on = prefsOn();
+    var on = foodPrefsOn();
     if (!on.length) return null;
     var tags = (p.ingredients_analysis_tags || []), all = (p.allergens_tags || []), traces = (p.traces_tags || []);
     var has = function (list, t) { return list.indexOf("en:" + t) !== -1; };
@@ -1974,7 +2095,8 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   /* Recall alerts: when the app opens, recent scans are checked against official recall notices (US and UK).
      The list comes from our server; matching happens here, so scan history stays on this phone. */
   var RECALL_SEEN_KEY = "oc-recall-seen", recallData = null, recallFor = "", recallCodes = {}, recallHits = [], recallAsked = {};
-  var RECALL_WHO = { FDA: "the FDA", USDA: "USDA", FSA: "the Food Standards Agency" };
+  var RECALL_WHO = { FDA: "the FDA", USDA: "USDA", FSA: "the Food Standards Agency", "FDA drugs": "the FDA", "FDA cosmetics": "the FDA", OPSS: "the Office for Product Safety and Standards" };
+  function andList(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
   function readSeen() { try { return JSON.parse(localStorage.getItem(RECALL_SEEN_KEY) || "{}") || {}; } catch (e) { return {}; } }
   function niceDate(d) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
@@ -2031,7 +2153,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     recallHits = [];
     if (recallData && window.RecallMatch && recallFor === country) {
       var seen = readSeen();
-      var items = readHistory().filter(function (x) { return (x.kind || "food") === "food"; });
+      var items = readHistory().filter(function (x) { var k = x.kind || "food"; return k === "food" || k === "cosmetic"; });
       recallHits = RecallMatch.match(items, recallData.recalls).filter(function (h) { return !seen[h.recall.id + "|" + h.item.code]; });
     }
     recallHits.forEach(function (h) { recallCodes[h.item.code] = 1; });
@@ -2050,8 +2172,9 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       box.appendChild(top);
       list.slice(0, 5).forEach(function (h) { box.appendChild(recallCard(h)); });
       if (list.length > 5) box.appendChild(el("p", "note", list.length - 5 + " more after you hide these."));
-      var names = recallData.sources.filter(function (s) { return s.ok; }).map(function (s) { return RECALL_WHO[s.name] || s.name; });
-      box.appendChild(el("p", "note", "Checked against recall notices from " + names.join(" and ") + " in the last six months. Not every recall reaches these lists, and a match is not proof your pack is affected."));
+      var names = [];
+      recallData.sources.forEach(function (s) { var n = RECALL_WHO[s.name] || s.name; if (s.ok && names.indexOf(n) === -1) names.push(n); });
+      box.appendChild(el("p", "note", "Checked against recall notices from " + andList(names) + " in the last six months. Not every recall reaches these lists, and a match is not proof your pack is affected."));
     }
     drawHistory();
   }
@@ -2592,7 +2715,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     }
 
     function render(wrap, res, organicOnly) {
-      if (prefsOn().length) wrap.appendChild(el("p", "note", (organicOnly ? "Options" : "Picks") + " with a recorded match to your profile are left out. Check each pack if you have an allergy."));
+      if (foodPrefsOn().length) wrap.appendChild(el("p", "note", (organicOnly ? "Options" : "Picks") + " with a recorded match to your profile are left out. Check each pack if you have an allergy."));
       if (res.abroad) wrap.appendChild(el("p", "note", "None recorded for your country, so these may be sold elsewhere."));
       res.picked.forEach(function (x) {
         var b = el("button", "alt");
@@ -2760,7 +2883,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     wait.scrollIntoView({ block: "start" });
     (isPdf ? readFileAsData(file) : shrink(file)).then(function (dataUrl) {
       if (!append) lastPreview = dataUrl;
-      return fetch("/api/read-menu", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: dataUrl, lang: $("menu-lang").value, avoid: prefsOn().filter(function (k) { return k !== "palm"; }) }) })
+      return fetch("/api/read-menu", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: dataUrl, lang: $("menu-lang").value, avoid: foodPrefsOn().filter(function (k) { return k !== "palm"; }) }) })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d._status = r.status; return d; }); })
         .then(function (d) { return thumbOf(dataUrl).then(function (t) { wait.remove(); takeMenu(d, t, append); }); });
     }).catch(function (e) {
@@ -2808,7 +2931,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     for (var i = 0; i < 3; i++) wait.appendChild(el("div", "skel"));
     out.textContent = ""; out.appendChild(wait); menu = null; lastPreview = "";
     wait.scrollIntoView({ block: "start" });
-    fetch("/api/read-menu", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: url, lang: $("menu-lang").value, avoid: prefsOn().filter(function (k) { return k !== "palm"; }) }) })
+    fetch("/api/read-menu", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: url, lang: $("menu-lang").value, avoid: foodPrefsOn().filter(function (k) { return k !== "palm"; }) }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d._status = r.status; return d; }); })
       .then(function (d) { wait.remove(); takeMenu(d, "", false); if (menu) { menu.source = url; saveMenu(menu); } })
       .catch(function () { wait.remove(); menuError("Could not reach the server. Check your connection and try again."); });
@@ -2913,7 +3036,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     if (menu.menu_language) bits.push("menu in " + menu.menu_language);
     if (menu.pages > 1) bits.push(menu.pages + " pages");
     if (bits.length) head.appendChild(el("p", "note", bits.join(", ") + "."));
-    var hasPrefs = prefsOn().filter(function (k) { return k !== "palm"; }).length > 0;
+    var hasPrefs = foodPrefsOn().filter(function (k) { return k !== "palm"; }).length > 0;
     var safeN = all.filter(function (x) { return !x._alerts.red.length; }).length;
     if (hasPrefs) head.appendChild(el("p", "", safeN + " of " + all.length + " items fit your profile" + (safeN ? "." : ". Show the note below to the staff and ask for options.")));
     else head.appendChild(el("p", "note", "Tip: set up My profile in the Packaged food tab to have each dish checked for you."));
@@ -3088,7 +3211,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       b.addEventListener("click", function () { x._card.hidden = false; x._card.scrollIntoView({ block: "start", behavior: "smooth" }); });
       li.appendChild(b);
       var why = [];
-      if (prefsOn().length) why.push("fits your profile");
+      if (foodPrefsOn().length) why.push("fits your profile");
       if (x._alerts.amber.length) why.push("ask about " + x._alerts.amber.map(function (a) { return a.what; }).join(", "));
       why.push(SPICE[Math.max(0, Math.min(3, Number(x.spice) || 0))].toLowerCase());
       if (Number(x.kcal_low) > 0) why.push("about " + x.kcal_low + "-" + x.kcal_high + " kcal");
