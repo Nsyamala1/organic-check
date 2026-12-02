@@ -204,6 +204,23 @@ button.linkish { align-self: flex-start; min-height: 44px; padding: 10px 18px; b
 .flag.high strong { color: var(--bad); }
 .flag.low { border-color: var(--good); background: var(--good-bg); }
 .flag.low strong { color: var(--good); }
+.diet { margin-top: 12px; }
+.diet h3 { font: 700 1rem var(--font-display); margin: 0 0 8px; }
+.diet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.diet-list li { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 0.92rem; }
+.diet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.diet-mode { font-weight: 700; }
+.diet-status { font-weight: 700; text-align: right; }
+.diet-list li.tone-good { border-color: var(--good); }
+.diet-list li.tone-good .diet-status { color: var(--good); }
+.diet-list li.tone-mid { border-color: var(--mid); }
+.diet-list li.tone-mid .diet-status { color: var(--mid); }
+.diet-list li.tone-bad { border-color: var(--bad); }
+.diet-list li.tone-bad .diet-status { color: var(--bad); }
+.diet-list li.tone-unk { border-style: dashed; }
+.diet-why { color: var(--muted); }
+.diet .note { margin-top: 8px; }
+.diet-hint { margin-top: 10px; }
 
 /* Menu reader */
 .lang { display: flex; align-items: center; gap: 8px; color: var(--deep-muted); font-size: 0.88rem; }
@@ -499,7 +516,10 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     <details class="card" id="prefs"><summary><span>My profile</span><span class="count" id="prefs-count">Off</span></summary>
       <div class="prefs-body">
         <p class="note">Pick what you avoid. Every scan and comparison then tells you when the database lists a match. It is not a safety check: if you have an allergy, always read the pack. Your choices stay on this phone.</p>
-        <h3>Diet</h3>
+        <h3>Diet and faith</h3>
+        <div class="toggles" id="prefs-faith"></div>
+        <p class="note">Halal and kosher show as met only when a certification label is recorded for the product. Anything less shows as not confirmed or doubtful.</p>
+        <h3>Other diet needs</h3>
         <div class="toggles" id="prefs-diet"></div>
         <h3>Allergens</h3>
         <div class="toggles" id="prefs-allergens"></div>
@@ -690,7 +710,9 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     <p class="note">Tell us what you avoid and every scan will warn you when the database lists a match. Pick any, or none. It is not a safety check: if you have an allergy, always read the pack. Your choices stay on this phone and you can change them later in My profile.</p>
     <h3>Allergies</h3>
     <div class="toggles" id="ob-allergens"></div>
-    <h3>Diet</h3>
+    <h3>Diet and faith</h3>
+    <div class="toggles" id="ob-faith"></div>
+    <h3>Other diet needs</h3>
     <div class="toggles" id="ob-diet"></div>
     <h3>Things to avoid</h3>
     <div class="toggles" id="ob-avoid"></div>
@@ -705,6 +727,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 <script src="plu-data.js"></script>
 <script src="recall-match.js"></script>
 <script src="skin-check.js"></script>
+<script src="diet-check.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -821,6 +844,8 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     if (thin) card.appendChild(el("p", "note", p._usda ? (p._orgName ? "The name says organic, but the databases we use don't record this product's labels. " : "The databases we use don't record this product's labels, so we can't say whether it's organic. ") + "Check the package for a USDA Organic seal." : "This product is in Open Food Facts but nobody has added its labels or ingredients yet, so we can't say either way. Check the package for a USDA Organic seal, or add photos to the database."));
     var al = alertsFor(p);
     if (al) card.appendChild(al);
+    var dr = dietRows(p);
+    if (dr) card.appendChild(dr);
 
     var isAlc = ALC_RE.test((p.categories_tags || []).join(" "));
     var facts = el("div", "facts");
@@ -849,7 +874,13 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     if (ai) {
       ai.bad.forEach(function (t) { chip(t.charAt(0).toUpperCase() + t.slice(1), "bad"); });
       if (ai.trace.length) chip("May contain " + ai.trace.join(", "), "mid");
-      if (!ai.bad.length && !ai.trace.length) chip(ai.unsure.length ? "Nothing you avoid is listed, some data missing" : "Nothing you avoid is listed", ai.unsure.length ? "" : "good");
+      dietResults(p).forEach(function (r) {
+        if (r.status === "certified") chip(r.name + " label", "good");
+        else if (r.status === "yes") chip(r.name, "good");
+        else if (r.status === "doubtful") chip(r.name + " doubtful", "mid");
+        else if (isFaith(r) && r.status !== "no") chip(r.name + " not confirmed", "unk");
+      });
+      if (!ai.bad.length && !ai.trace.length && !ai.doubt.length) chip(ai.unsure.length ? "Nothing you avoid is listed, some data missing" : "Nothing you avoid is listed", ai.unsure.length ? "" : "good");
     }
     if (isAlc) card.appendChild(el("p", "note", ALC_SHORT));
     var missing = [];
@@ -1950,7 +1981,9 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   });
   /* Food alerts: stored on this device */
   var PREF_KEY = "oc-prefs";
-  var DIET = [["vegetarian", "Vegetarian"], ["vegan", "Vegan"], ["palm", "No palm oil"], ["gluten", "Gluten-free"]];
+  /* Same keys as before for vegetarian and vegan, so saved profiles carry over */
+  var FAITH = [["vegetarian", "Vegetarian"], ["vegan", "Vegan"], ["halal", "Halal"], ["kosher", "Kosher"]];
+  var DIET = [["palm", "No palm oil"], ["gluten", "Gluten-free"]];
   var MEATS = [["pork", "No pork"], ["beef", "No beef"], ["chicken", "No chicken or poultry"], ["lamb", "No lamb"], ["alcohol", "No alcohol"]];
   var ALLERGENS = [["milk", "Milk"], ["eggs", "Eggs"], ["nuts", "Tree nuts"], ["peanuts", "Peanuts"], ["soybeans", "Soy"], ["fish", "Fish"], ["crustaceans", "Shellfish"], ["sesame-seeds", "Sesame"], ["mustard", "Mustard"]];
   var AVOID = [["dyes", "Artificial colors"], ["sweeteners", "Artificial sweeteners"], ["highsugar", "High sugar"], ["upf", "Ultra-processed food"]];
@@ -1980,20 +2013,70 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     });
   }
   function drawPrefs() {
-    drawToggles("prefs-diet", DIET); drawToggles("prefs-allergens", ALLERGENS); drawToggles("prefs-meat", MEATS); drawToggles("prefs-avoid", AVOID); drawToggles("prefs-skin", SKIN);
+    drawToggles("prefs-faith", FAITH); drawToggles("prefs-diet", DIET); drawToggles("prefs-allergens", ALLERGENS); drawToggles("prefs-meat", MEATS); drawToggles("prefs-avoid", AVOID); drawToggles("prefs-skin", SKIN);
     countPrefs();
   }
   function countPrefs() { var n = prefsOn().length; $("prefs-count").textContent = n ? n + " on" : "Off"; }
   drawPrefs();
+
+  /* Diet and faith: diet-check.js reads labels and the ingredient list on this phone.
+     Halal and kosher count as met only with a recorded certification label. */
+  function dietModesOn() { return window.DietCheck ? DietCheck.MODES.filter(function (m) { return prefs[m]; }) : []; }
+  function dietResults(p) {
+    var modes = dietModesOn();
+    if (!modes.length) return [];
+    var opts = { country: country, alcoholic: ALC_RE.test((p.categories_tags || []).join(" ")) };
+    return modes.map(function (m) { return DietCheck.check(p, m, opts); });
+  }
+  function isFaith(r) { return r.mode === "halal" || r.mode === "kosher"; }
+  function dietRows(p) {
+    var res = dietResults(p);
+    if (!res.length) {
+      var seenHint = false;
+      try { seenHint = !!localStorage.getItem("oc-diet-hint"); } catch (e) {}
+      if (seenHint || !window.DietCheck) return null;
+      var hint = el("button", "linkish diet-hint");
+      hint.type = "button";
+      hint.appendChild(el("span", "", "Vegetarian, vegan, halal or kosher? Choose in My profile"));
+      hint.addEventListener("click", function () {
+        try { localStorage.setItem("oc-diet-hint", "1"); } catch (e) {}
+        var d = $("prefs"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" });
+        hint.remove();
+      });
+      return hint;
+    }
+    var box = el("div", "diet");
+    box.appendChild(el("h3", "", "Diet and faith"));
+    var ul = el("ul", "diet-list");
+    res.forEach(function (r) {
+      var li = el("li", r.tone ? "tone-" + r.tone : "");
+      var head = el("div", "diet-head");
+      head.appendChild(el("span", "diet-mode", r.name));
+      head.appendChild(el("span", "diet-status", r.title));
+      li.appendChild(head);
+      li.appendChild(el("span", "diet-why", r.text));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    box.appendChild(el("p", "note", res.some(isFaith)
+      ? "Only a certifier's logo on the pack confirms halal or kosher. Communities and certifiers differ on some ingredients, so those show as doubtful rather than allowed or not. Open Food Facts is edited by its users and can be wrong."
+      : "From Open Food Facts, which its users edit and can get wrong. Check the pack if it matters to you."));
+    return box;
+  }
 
   function alertInfo(p) {
     var on = foodPrefsOn();
     if (!on.length) return null;
     var tags = (p.ingredients_analysis_tags || []), all = (p.allergens_tags || []), traces = (p.traces_tags || []);
     var has = function (list, t) { return list.indexOf("en:" + t) !== -1; };
-    var bad = [], unsure = [], trace = [];
-    if (prefs.vegan) { if (has(tags, "non-vegan")) bad.push("not vegan"); else if (!has(tags, "vegan")) unsure.push("vegan status"); }
-    if (prefs.vegetarian) { if (has(tags, "non-vegetarian")) bad.push("not vegetarian"); else if (!has(tags, "vegetarian") && !has(tags, "vegan")) unsure.push("vegetarian status"); }
+    var bad = [], unsure = [], trace = [], doubt = [];
+    dietResults(p).forEach(function (r) {
+      var n = r.name.toLowerCase();
+      if (r.status === "no") bad.push("not " + n);
+      else if (r.status === "doubtful") doubt.push(n + " doubtful");
+      else if (isFaith(r) && r.status !== "certified") doubt.push(n + " not confirmed");
+      else if (r.status === "unknown") unsure.push(n + " status");
+    });
     if (prefs.palm) { if (has(tags, "palm-oil") || has(tags, "may-contain-palm-oil")) bad.push(has(tags, "palm-oil") ? "contains palm oil" : "may contain palm oil"); else if (!has(tags, "palm-oil-free")) unsure.push("palm oil"); }
     if (prefs.gluten) { if (has(all, "gluten")) bad.push("contains gluten"); else if (has(traces, "gluten")) trace.push("gluten"); }
     ALLERGENS.forEach(function (a) {
@@ -2028,12 +2111,12 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       else if (lvl === "high" || typeof sg === "number" && sg > 22.5) bad.push("high in sugar"); else if (!lvl && typeof sg !== "number") unsure.push("sugar");
     }
     if (prefs.upf) { var ng = Number(p.nova_group); if (ng === 4) bad.push("ultra-processed"); else if (!(ng >= 1 && ng <= 3)) unsure.push("processing level"); }
-    return { bad: bad, trace: trace, unsure: unsure };
+    return { bad: bad, trace: trace, unsure: unsure, doubt: doubt };
   }
   function alertsFor(p) {
     var info = alertInfo(p);
     if (!info) return null;
-    var bad = info.bad, trace = info.trace, unsure = info.unsure;
+    var bad = info.bad, trace = info.trace, unsure = info.unsure, doubt = info.doubt || [];
     var box = el("div", "alerts");
     if (bad.length) {
       var f = el("div", "flag high");
@@ -2047,7 +2130,13 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       t.appendChild(el("span", "", "The label warns of possible traces of " + trace.join(", ") + "."));
       box.appendChild(t);
     }
-    if (!bad.length && !trace.length) {
+    if (doubt.length) {
+      var dq = el("div", "flag mid");
+      dq.appendChild(el("strong", "", "Check before you buy"));
+      dq.appendChild(el("span", "", cap(doubt.join(", ")) + ". Details are under Diet and faith."));
+      box.appendChild(dq);
+    }
+    if (!bad.length && !trace.length && !doubt.length) {
       var ok = el("div", "flag low");
       ok.appendChild(el("strong", "", "Nothing you avoid is listed"));
       ok.appendChild(el("span", "", (unsure.length ? "The database has no data on " + unsure.join(", ") + ". " : "") + "This is what the database records, and it can be wrong or out of date. If you have an allergy, always read the pack."));
@@ -2447,6 +2536,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       var aw = function (x) {
         if (x.alerts.bad.length) return [cap(x.alerts.bad.join(", ")), "", "bad"];
         if (x.alerts.trace.length) return ["May contain " + x.alerts.trace.join(", "), "", "mid"];
+        if (x.alerts.doubt && x.alerts.doubt.length) return [cap(x.alerts.doubt.join(", ")), "", "mid"];
         return ["Nothing listed", x.alerts.unsure.length ? "No data on " + x.alerts.unsure.join(", ") : "Check the pack"];
       };
       var ab = A.alerts.bad.length > 0, bb = B.alerts.bad.length > 0, at = A.alerts.trace.length > 0, bt = B.alerts.trace.length > 0;
@@ -2608,7 +2698,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     var dlg = $("welcome"), seen = true;
     try { seen = !!localStorage.getItem("oc-welcome"); } catch (e) {}
     if (seen || cmpLink || typeof dlg.showModal !== "function") return;
-    drawToggles("ob-allergens", ALLERGENS); drawToggles("ob-diet", DIET); drawToggles("ob-avoid", AVOID);
+    drawToggles("ob-allergens", ALLERGENS); drawToggles("ob-faith", FAITH); drawToggles("ob-diet", DIET); drawToggles("ob-avoid", AVOID);
     dlg.addEventListener("close", function () {
       try { localStorage.setItem("oc-welcome", "1"); } catch (e) {}
       drawPrefs();

@@ -1,0 +1,90 @@
+/* Run: node test/diet-check.test.js. Hand-written cases for the word rules; real products are in diet-products.test.js. */
+var D = require("../diet-check.js");
+var fails = 0, n = 0;
+function expect(desc, p, mode, status, opts, textHas) {
+  n++;
+  var r = D.check(p, mode, opts || { country: "us" });
+  var ok = r.status === status && (!textHas || r.text.indexOf(textHas) !== -1);
+  if (!ok) { fails++; console.log("FAIL", desc, mode, "wanted", status, textHas || "", "got", r.status, "|", r.text); }
+}
+var t = function (txt, extra) { var p = { ingredients_text: txt }; Object.keys(extra || {}).forEach(function (k) { p[k] = extra[k]; }); return p; };
+
+expect("pork", t("Water, pork, salt"), "halal", "no", null, "pork");
+expect("pork kosher", t("Water, pork, salt"), "kosher", "no");
+expect("bacon", t("Smoked bacon (pork belly, salt)"), "vegetarian", "no");
+expect("lard", t("Flour, lard, salt"), "halal", "no", null, "pork");
+expect("emulsifier", t("Enriched flour, mono- and diglycerides, soy lecithin"), "halal", "doubtful", null, "mono- and diglycerides");
+expect("emulsifier vegan", t("Enriched flour, mono- and diglycerides, soy lecithin"), "vegan", "doubtful");
+expect("veg emulsifier", t("Emulsifier (mono- and diglycerides of fatty acids (vegetable)), sugar"), "halal", "clear");
+expect("vegetable glycerin", t("Water, vegetable glycerin, sugar"), "kosher", "clear");
+expect("glycerin then palm oil is separate", t("Glycerin, palm oil, sugar"), "halal", "doubtful");
+expect("E471 tag", t("Flour, emulsifier E471, sugar", { additives_tags: ["en:e471"] }), "halal", "doubtful", null, "E471");
+expect("E471 tag only", t("Flour, emulsifier, sugar", { additives_tags: ["en:e471"] }), "halal", "doubtful", null, "E471");
+expect("PGPR is plant", t("Sugar, cocoa, emulsifier (E476)", { additives_tags: ["en:e476"] }), "halal", "clear");
+expect("gelatin", t("Sugar, gelatin, citric acid"), "halal", "doubtful", null, "gelatin");
+expect("gelatin veg", t("Sugar, gelatin, citric acid"), "vegetarian", "no");
+expect("fish gelatin halal", t("Sugar, fish gelatin"), "halal", "clear");
+expect("fish gelatin veg", t("Sugar, fish gelatin"), "vegetarian", "no");
+expect("beef gelatin", t("Sugar, beef gelatin"), "halal", "doubtful", null, "slaughter");
+expect("carmine", t("Yogurt, carmine"), "kosher", "doubtful", null, "insects");
+expect("wine", t("Beef, red wine, onions"), "halal", "no", null, "wine");
+expect("wine kosher", t("Grapes, red wine, onions"), "kosher", "doubtful", null, "supervision");
+expect("wine vinegar is fine", t("Red wine vinegar, water, salt"), "halal", "clear");
+expect("cider vinegar is fine", t("Apple cider vinegar, water"), "halal", "clear");
+expect("rum flavoring", t("Sugar, rum flavouring"), "halal", "doubtful", null, "rum flavouring");
+expect("rum", t("Raisins, rum, sugar"), "halal", "no", null, "rum");
+expect("root beer", t("Carbonated water, root beer extract"), "halal", "clear");
+expect("cocoa liquor", t("Chocolate liquor, sugar, cocoa butter"), "halal", "clear");
+expect("cocoa butter vegan", t("Sugar, cocoa butter, cocoa mass"), "vegan", "clear");
+expect("vanilla extract", t("Cream, sugar, vanilla extract"), "halal", "doubtful", null, "alcohol");
+expect("bourbon vanilla", t("Sugar, bourbon vanilla"), "halal", "clear");
+expect("natural flavors", t("Corn, natural flavors"), "kosher", "doubtful");
+expect("halal beef", t("Halal beef, salt"), "halal", "clear", null, "mentions halal");
+expect("halal beef kosher", t("Halal beef, salt"), "kosher", "doubtful");
+expect("turkey pepperoni", t("Turkey pepperoni (turkey, salt)"), "halal", "doubtful", null, "turkey");
+expect("veggie sausage", t("Vegetarian sausages (pea protein)"), "vegetarian", "clear");
+expect("shrimp kosher", t("Shrimp, rice"), "kosher", "no");
+expect("shrimp halal", t("Shrimp, rice"), "halal", "doubtful", null, "schools differ");
+expect("crustacean allergen", t("Seafood mix", { allergens_tags: ["en:crustaceans"] }), "kosher", "no");
+expect("meat and dairy", t("Beef, cheddar cheese (milk, salt, enzymes)"), "kosher", "no", null, "meat and dairy");
+expect("chicken and coconut milk", t("Chicken, coconut milk, curry"), "kosher", "doubtful");
+expect("fish and dairy fine", t("Salmon, cream (milk)"), "kosher", "clear");
+expect("cheese needs supervision", t("Salmon, cream cheese (milk)"), "kosher", "doubtful");
+expect("may contain", t("Oats, sugar. May contain milk and pork."), "vegan", "clear");
+expect("milk free", t("Rice, sugar, milk-free chocolate"), "vegan", "clear");
+expect("coconut milk", t("Coconut milk, rice"), "vegan", "clear");
+expect("goat milk not meat", t("Goat milk, salt"), "vegetarian", "clear");
+expect("goat milk vegan", t("Goat milk, salt"), "vegan", "no");
+expect("honey", t("Oats, honey"), "vegan", "no", null, "honey");
+expect("egg vegan", t("Flour, sugar, egg"), "vegan", "no", null, "egg");
+expect("egg vegetarian US", t("Flour, sugar, egg"), "vegetarian", "clear");
+expect("egg vegetarian India", t("Flour, sugar, egg"), "vegetarian", "no", { country: "in" }, "green");
+expect("eggplant", t("Eggplant, tomato"), "vegan", "clear");
+expect("vegetable broth", t("Vegetable broth, salt"), "vegetarian", "clear");
+expect("peanut butter", t("Peanuts, salt"), "vegan", "clear");
+expect("no list", {}, "halal", "unknown");
+expect("no list veg", {}, "vegan", "unknown");
+
+/* Labels and Open Food Facts' own analysis */
+expect("halal label", t("Chicken, salt", { labels_tags: ["en:halal", "en:halal-food-authority"] }), "halal", "certified", null, "HFA");
+expect("halal label no list", { labels_tags: ["en:halal"] }, "halal", "certified");
+expect("halal label but pork", t("Pork, salt", { labels_tags: ["en:halal"] }), "halal", "doubtful", null, "likely wrong");
+expect("kosher OU parve", t("Sugar", { labels_tags: ["en:kosher", "en:orthodox-union-kosher", "en:kosher-parve"] }), "kosher", "certified", null, "parve");
+expect("kosher label from another language", t("Sugar", { labels_tags: ["fr:casher"] }), "kosher", "certified");
+expect("tav hayosher alone is not kashrut", t("Sugar", { labels_tags: ["en:tav-hayosher"] }), "kosher", "clear");
+expect("halal label never gives kosher", t("Sugar", { labels_tags: ["en:halal"] }), "kosher", "clear");
+expect("kosher label never gives halal", t("Sugar", { labels_tags: ["en:kosher"] }), "halal", "clear");
+expect("no-pork label is not halal", t("Chicken", { labels_tags: ["en:no-pork"] }), "halal", "doubtful");
+expect("alcoholic drink", { categories_tags: ["en:beers"] }, "halal", "no", { alcoholic: true }, "alcoholic drink");
+expect("OFF vegan", t("Oats, water", { ingredients_analysis_tags: ["en:vegan", "en:vegetarian"] }), "vegan", "yes");
+expect("OFF non-vegan", t("Gras, sucre", { ingredients_analysis_tags: ["en:non-vegan", "en:vegetarian"] }), "vegan", "no");
+expect("OFF maybe-vegan", t("Sugar, flavouring", { ingredients_analysis_tags: ["en:maybe-vegan", "en:vegetarian"] }), "vegan", "doubtful");
+expect("OFF vegan vs our list", t("Oats, milk", { ingredients_analysis_tags: ["en:vegan"] }), "vegan", "doubtful", null, "but the ingredients mention milk");
+expect("vegan label", t("Oats", { labels_tags: ["en:vegan", "en:vegetarian"] }), "vegan", "yes");
+expect("vegan label means vegetarian", t("Oats", { labels_tags: ["en:vegan"] }), "vegetarian", "yes");
+expect("green dot", t("Flour", { labels_tags: ["en:green-dot-india", "en:vegetarian"] }), "vegetarian", "yes", { country: "in" }, "green");
+expect("brown triangle", t("Flour", { labels_tags: ["en:brown-triangle-india"] }), "vegetarian", "no", { country: "in" }, "brown");
+expect("India egg with OFF vegetarian", t("Flour, egg", { ingredients_analysis_tags: ["en:vegetarian"] }), "vegetarian", "no", { country: "in" });
+
+console.log(n - fails + "/" + n + " passed");
+process.exit(fails ? 1 : 0);
