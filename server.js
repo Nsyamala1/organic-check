@@ -208,6 +208,109 @@ function readMenu(req, res) {
     }
   });
 }
+/* Food recalls: US (FDA enforcement reports, USDA FSIS) and UK (Food Standards Agency alerts), last 180 days, cached 6h.
+   The page matches them against its own scan history, so nothing about the person is sent here. */
+const { extractUpcs } = require("./recall-match");
+const FDA_BASE = process.env.FDA_BASE || "https://api.fda.gov";
+const FSIS_URL = process.env.FSIS_URL || "https://www.fsis.usda.gov/fsis/api/recall/v/1";
+const FSA_BASE = process.env.FSA_BASE || "https://data.food.gov.uk";
+const RECALL_DAYS = 180, RECALL_TTL = 6 * 3600e3;
+const recallCache = new Map(), recallInflight = new Map();
+const clip = (s, n) => { s = String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trim() + "…" : s; };
+const ymd = (d) => d.toISOString().slice(0, 10);
+const httpsOnly = (u) => { u = String(u || "").replace(/^http:\/\//, "https://"); return /^https:\/\/[a-z0-9.-]+\.(gov|gov\.uk)\//i.test(u) ? u : ""; };
+const UA = { "User-Agent": "OrganicCheck/1.0 (organic-check-production.up.railway.app)", Accept: "application/json" };
+
+async function fdaRecalls(since) {
+  const from = since.replace(/-/g, ""), to = ymd(new Date()).replace(/-/g, "");
+  const out = [];
+  for (let skip = 0; skip < 5000; skip += 1000) {
+    const r = await fetch(FDA_BASE + "/food/enforcement.json?search=report_date:[" + from + "+TO+" + to + "]&sort=report_date:desc&limit=1000&skip=" + skip, { signal: AbortSignal.timeout(20000), headers: UA });
+    if (r.status === 404) break; /* openFDA answers 404 when nothing matches */
+    if (!r.ok) throw new Error("fda " + r.status);
+    const d = await r.json();
+    const rows = d.results || [];
+    for (const x of rows) {
+      if (x.status === "Terminated") continue;
+      const date = /^\d{8}$/.test(x.report_date || "") ? x.report_date.slice(0, 4) + "-" + x.report_date.slice(4, 6) + "-" + x.report_date.slice(6) : "";
+      out.push({
+        id: "fda-" + x.recall_number, src: "FDA", date,
+        title: clip(String(x.product_description || "").split(/\.\s|,\s*net\s+wt|\s+net\s+wt/i)[0], 120), product: clip(x.product_description, 600), firm: clip(x.recalling_firm, 120),
+        reason: clip(x.reason_for_recall, 300), codes: clip(x.code_info, 400), cls: x.classification || "",
+        upcs: extractUpcs((x.product_description || "") + " \n " + (x.code_info || "")),
+        url: /^\d+$/.test(x.event_id || "") ? "https://www.accessdata.fda.gov/scripts/ires/index.cfm?Event=" + x.event_id : ""
+      });
+    }
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+async function fsisRecalls(since) {
+  const r = await fetch(FSIS_URL, { signal: AbortSignal.timeout(30000), headers: UA });
+  if (!r.ok) throw new Error("fsis " + r.status);
+  const d = await r.json();
+  if (!Array.isArray(d)) throw new Error("fsis shape");
+  return d.filter((x) => x.langcode === "English" && x.field_archive_recall !== "True" && String(x.field_recall_date || "") >= since)
+    .map((x) => {
+      const items = [].concat(x.field_product_items || []).join("; ");
+      return {
+        id: "fsis-" + (x.field_recall_number || x.field_title), src: "USDA", date: String(x.field_recall_date || "").slice(0, 10),
+        title: clip(x.field_title, 200), product: clip(items, 600), firm: clip([].concat(x.field_establishment || []).join(", "), 120),
+        reason: clip([].concat(x.field_recall_reason || []).join(", "), 200), codes: "", cls: x.field_recall_classification || x.field_recall_type || "",
+        upcs: extractUpcs(items), url: httpsOnly(x.field_recall_url)
+      };
+    });
+}
+
+async function fsaRecalls(since) {
+  const r = await fetch(FSA_BASE + "/food-alerts/id?_limit=300&_sort=-created&since=" + since, { signal: AbortSignal.timeout(20000), headers: UA });
+  if (!r.ok) throw new Error("fsa " + r.status);
+  const d = await r.json();
+  return (d.items || []).filter((x) => String(x.created || "") >= since).map((x) => {
+    const names = (x.productDetails || []).map((p) => p.productName).filter(Boolean);
+    const risk = ((x.problem || [])[0] || {}).riskStatement || "";
+    const link = typeof x.alertURL === "string" ? x.alertURL : (x.alertURL && x.alertURL["@id"]) || "";
+    return {
+      id: "fsa-" + x.notation, src: "FSA", date: String(x.created || "").slice(0, 10),
+      title: clip(x.title, 200), product: clip(names.join("; "), 600), firm: clip(x.reportingBusiness && x.reportingBusiness.commonName, 120),
+      reason: clip(risk.split("\n").pop(), 300), codes: "", cls: [].concat(x.type || []).map((t) => String(t["@id"] || t).split("/").pop()).filter((t) => t !== "Alert").join(","),
+      upcs: extractUpcs(names.join("; ")), url: httpsOnly(link)
+    };
+  });
+}
+
+function loadRecalls(c) {
+  const hit = recallCache.get(c);
+  if (hit && Date.now() - hit.at < RECALL_TTL) return Promise.resolve(hit.data);
+  if (recallInflight.has(c)) return recallInflight.get(c);
+  const since = ymd(new Date(Date.now() - RECALL_DAYS * 86400e3));
+  const jobs = c === "us" ? [["FDA", fdaRecalls], ["USDA", fsisRecalls]] : [["FSA", fsaRecalls]];
+  const p = Promise.all(jobs.map(([name, fn]) => fn(since).then((list) => ({ name, ok: true, list }), (e) => { console.error("recalls", name, e.message); return { name, ok: false, list: [] }; })))
+    .then((parts) => {
+      const data = { country: c, since, updated: new Date().toISOString(), sources: parts.map((x) => ({ name: x.name, ok: x.ok, count: x.list.length })), recalls: parts.flatMap((x) => x.list) };
+      /* Keep the last good copy of a source that failed this time */
+      const old = hit && hit.data;
+      if (old) parts.forEach((x, i) => { if (!x.ok && old.sources[i] && old.sources[i].ok) { data.recalls = data.recalls.concat(old.recalls.filter((r) => r.src === x.name)); data.sources[i] = Object.assign({}, old.sources[i], { stale: true }); } });
+      if (data.sources.some((s) => s.ok)) recallCache.set(c, { at: parts.every((x) => x.ok) ? Date.now() : Date.now() - RECALL_TTL + 15 * 60e3, data });
+      return data;
+    })
+    .finally(() => recallInflight.delete(c));
+  recallInflight.set(c, p);
+  return p;
+}
+
+async function recalls(req, res) {
+  const json = (code, obj, cache) => { if (res.headersSent) return; res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache ? "public, max-age=1800" : "no-store" }); res.end(JSON.stringify(obj)); };
+  const c = (new URL(req.url, "http://local").searchParams.get("c") || "").toLowerCase();
+  if (c !== "us" && c !== "gb") return json(400, { error: "recalls cover us and gb" });
+  try {
+    const data = await loadRecalls(c);
+    if (!data.sources.some((s) => s.ok)) return json(502, { error: "recall sources unreachable", sources: data.sources });
+    json(200, data, true);
+  } catch (e) { console.error("recalls", e.message); json(502, { error: "recalls unavailable" }); }
+}
+
 http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(req.url.split("?")[0]); } catch (e) { res.writeHead(400); return res.end("Bad request"); }
@@ -216,6 +319,7 @@ http.createServer((req, res) => {
   if (p === "/api/off-search") return offSearch(req, res);
   if (p === "/api/fdc") return fdc(req, res);
   if (p === "/api/fx") return fx(req, res);
+  if (p === "/api/recalls") return recalls(req, res);
   if (p === "/") p = "/index.html";
   const file = path.join(root, path.normalize(p));
   if (!file.startsWith(root) || file.endsWith("server.js") || file.endsWith("safe-fetch.js") || file.endsWith("package.json")) { res.writeHead(404); return res.end("Not found"); }
