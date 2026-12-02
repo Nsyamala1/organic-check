@@ -2394,7 +2394,11 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   var AMAZON_HOST = { us: "www.amazon.com", in: "www.amazon.in", au: "www.amazon.com.au", gb: "www.amazon.co.uk" };
   /* Open Food Facts' search service names its fields categories, labels and countries (not *_tags), and prefixes brands with "xx:" */
   var ORGANIC_WANT = 'labels:"en:organic"';
-  function offBrand(b) { return String(Array.isArray(b) ? b[0] || "" : (b || "").split(",")[0]).replace(/^[a-z]{2}:/, "").trim(); }
+  function offBrand(b) {
+    var s = String(Array.isArray(b) ? b[0] || "" : (b || "").split(",")[0]).replace(/^[a-z]{2}:/, "").trim();
+    /* Some brands come back as slugs ("great-value"): show them as words */
+    return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) ? s.split("-").map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ") : s;
+  }
   function offHit(x) {
     x.labels_tags = x.labels_tags || x.labels || [];
     x.allergens_tags = x.allergens_tags || x.allergens || [];
