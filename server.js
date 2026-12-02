@@ -267,14 +267,24 @@ async function fsaRecalls(since) {
   const r = await fetch(FSA_BASE + "/food-alerts/id?_limit=300&_sort=-created&since=" + since, { signal: AbortSignal.timeout(20000), headers: UA });
   if (!r.ok) throw new Error("fsa " + r.status);
   const d = await r.json();
-  return (d.items || []).filter((x) => String(x.created || "") >= since).map((x) => {
-    const names = (x.productDetails || []).map((p) => p.productName).filter(Boolean);
+  const items = (d.items || []).filter((x) => String(x.created || "") >= since && x.notation);
+  /* An "update" alert replaces the alert it updates, so keep only the newest of each */
+  const base = (n) => String(n).replace(/-update-\d+$/i, "");
+  const newest = new Map();
+  for (const x of items) {
+    const b = base(x.notation), cur = newest.get(b);
+    if (!cur || String(x.created || "") > String(cur.created || "")) newest.set(b, x);
+  }
+  return [...newest.values()].map((x) => {
+    const names = [...new Set((x.productDetails || []).map((p) => String(p.productName || "").trim()).filter(Boolean))];
     const risk = ((x.problem || [])[0] || {}).riskStatement || "";
+    /* The title says why in a few words ("because of undeclared milk"); the risk statement is often advice */
+    const why = /\b(?:because|due to)\s+(?:of\s+)?(.+)$/i.exec(String(x.title || ""));
     const link = typeof x.alertURL === "string" ? x.alertURL : (x.alertURL && x.alertURL["@id"]) || "";
     return {
       id: "fsa-" + x.notation, src: "FSA", date: String(x.created || "").slice(0, 10),
       title: clip(x.title, 200), product: clip(names.join("; "), 600), firm: clip(x.reportingBusiness && x.reportingBusiness.commonName, 120),
-      reason: clip(risk.split("\n").pop(), 300), codes: "", cls: [].concat(x.type || []).map((t) => String(t["@id"] || t).split("/").pop()).filter((t) => t !== "Alert").join(","),
+      reason: clip(why ? why[1] : risk.split("\n").pop(), 300), codes: "", cls: [].concat(x.type || []).map((t) => String(t["@id"] || t).split("/").pop()).filter((t) => t !== "Alert").join(","),
       upcs: extractUpcs(names.join("; ")), url: httpsOnly(link)
     };
   });

@@ -11,7 +11,7 @@
   /* Words that say nothing about which product it is */
   var STOP = {};
   ("the and with without of in a an for by from to or on at its it's oz fl g kg ml cl l lb lbs net wt weight pack pk pcs pieces piece ct count x " +
-    "organic product products brand food foods item items size sizes new style flavor flavour flavored flavoured variety assorted " +
+    "organic original classic product products brand food foods item items size sizes new style flavor flavour flavored flavoured variety assorted " +
     "bag bags box boxes jar jars can cans bottle bottles carton cartons tub tubs pouch pouches tray trays case cases container containers " +
     "keep frozen refrigerated distributed sold exclusively inc ltd llc co company corp uk usa").split(" ").forEach(function (w) { STOP[w] = 1; });
 
@@ -98,14 +98,20 @@
     keyWords(brand).forEach(function (w) { brandWords[w] = 1; });
     var mine = keyWords(item.name).filter(function (w) { return !brandWords[w]; });
     if (!mine.length) return false;
-    var theirs = {};
-    keyWords(text).forEach(function (w) { theirs[w] = 1; });
-    var hits = mine.filter(function (w) { return theirs[w]; }).length;
-    if (mine.length === 1) {
-      if (STORE_PLAIN.indexOf(plain(brand)) !== -1) return false;
-      return hits === 1 && mine[0].length >= 5;
-    }
-    return hits >= 2 && hits / mine.length >= 0.75;
+    /* Each product the notice names is judged on its own, and the title as one more */
+    var entries = String(recall.product || "").split(";").concat([recall.title || ""]);
+    return entries.some(function (entry) {
+      var theirs = keyWords(entry).filter(function (w) { return !brandWords[w]; });
+      var set = {};
+      theirs.forEach(function (w) { set[w] = 1; });
+      var hits = mine.filter(function (w) { return set[w]; }).length;
+      if (mine.length === 1) {
+        /* A one-word name ("Nutella") only matches a notice for exactly that product, not "Nutella Croissant" */
+        if (STORE_PLAIN.indexOf(plain(brand)) !== -1 || mine[0].length < 5) return false;
+        return theirs.length === 1 && hits === 1;
+      }
+      return hits >= 2 && hits / mine.length >= 0.75;
+    });
   }
 
   /* items: [{code, name, brand}]; recalls: [{id, upcs, title, product, firm, ...}]
