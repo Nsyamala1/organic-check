@@ -2389,13 +2389,17 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   if (!$("panel-compare").hidden) cmpEnter();
 
   /* Better picks in the same category: less processed, a better Nutri-Score or organic, and nothing your profile rules out.
-     Falls back to organic options when there is nothing to rank on. */
+     When none turn up, or the product is already a good pick, a non-organic product gets organic options instead,
+     labelled as such because organic doesn't mean healthier. */
   var COUNTRY_TAG = { us: "en:united-states", in: "en:india", au: "en:australia", gb: "en:united-kingdom" };
   var AMAZON_HOST = { us: "www.amazon.com", in: "www.amazon.in", au: "www.amazon.com.au", gb: "www.amazon.co.uk" };
+  var ORGANIC_WANT = 'labels_tags:"en:organic"';
   function loadAlternatives(p, card, isOrganic) {
+    var allCats = (p.categories_tags || []).filter(function (c) { return /^en:[a-z0-9-]+$/.test(c); });
     /* The first two category levels ("snacks", "beverages") are too broad to compare within */
-    var cats = (p.categories_tags || []).filter(function (c) { return /^en:[a-z0-9-]+$/.test(c); }).slice(2).reverse();
-    if (!cats.length) return;
+    var cats = allCats.slice(2).reverse();
+    /* Organic options can use the broad levels too when that's all there is, as before */
+    var organicCats = (cats.length ? cats : allCats.slice().reverse()).slice(0, 3);
     var nova = Number(p.nova_group), grade = (p.nutriscore_grade || "").toLowerCase();
     if (!(nova >= 1 && nova <= 4)) nova = 0;
     if (!/^[a-e]$/.test(grade)) grade = "";
@@ -2404,54 +2408,14 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     var want = nova > 2 ? "nova_group:[1 TO " + (nova - 1) + "]"
       : nova ? ""   /* unprocessed or a plain cooking ingredient: nothing to improve on */
       : grade > "a" ? "nutriscore_grade:(" + "abcde".slice(0, "abcde".indexOf(grade)).split("").join(" OR ") + ")"
-      : !nova && !grade && !isOrganic ? 'labels_tags:"en:organic"' : "";
-    var organicOnly = want.indexOf("labels_tags") === 0;
-    /* An ultra-processed product can look one level wider; anything better than that only among its own kind */
-    cats = cats.slice(0, organicOnly ? 3 : nova === 4 || !nova ? 2 : 1);
-    if (!want) {
-      if (nova || grade) {
-        var ok = el("div", "alts");
-        ok.appendChild(el("h3", "", "Better picks in this category"));
-        ok.appendChild(el("p", "note", "This is already one of the better picks of its kind: " + (nova ? NOVA_SHORT[nova].toLowerCase() : "") + (nova && grade ? ", " : "") + (grade ? "Nutri-Score " + grade.toUpperCase() : "") + "."));
-        card.insertBefore(ok, card.querySelector(".linkish:not(.cmp-start)") || null);
-      }
-      return;
-    }
-    var wrap = el("div", "alts");
-    wrap.appendChild(el("h3", "", organicOnly ? "Organic options in this category" : "Better picks in this category"));
-    var status = el("p", "note", organicOnly ? "Looking for organic alternatives…" : "Looking for better picks…");
-    wrap.appendChild(status);
-    card.insertBefore(wrap, card.querySelector(".linkish:not(.cmp-start)") || null);
+      : !nova && !grade && !isOrganic ? ORGANIC_WANT : "";
+    var anchor = function () { return card.querySelector(".linkish:not(.cmp-start)") || null; };
     var base = "/api/off-search?page_size=20&sort_by=-unique_scans_n&fields=code,product_name,brands,image_front_small_url,nova_group,nutriscore_grade,additives_tags,labels_tags,allergens_tags,traces_tags,ingredients_analysis_tags,nutrient_levels&q=";
     function facts(x) {
       var n = Number(x.nova_group), g = String(x.nutriscore_grade || "").toLowerCase();
       return { nova: n >= 1 && n <= 4 ? n : 0, grade: /^[a-e]$/.test(g) ? g : "", organic: (x.labels_tags || []).some(function (t) { return ORGANIC_TAGS.indexOf(t) !== -1; }), adds: Array.isArray(x.additives_tags) ? x.additives_tags.length : null };
     }
-    function query(cat, withCountry) {
-      var q = 'categories_tags:"' + cat + '" AND ' + want + (withCountry ? ' AND countries_tags:"' + COUNTRY_TAG[country] + '" AND lang:"en"' : "");
-      return fetchJson(base + encodeURIComponent(q)).then(function (d) {
-        var seen = {};
-        return (d.hits || []).filter(function (x) {
-          if (!x.code || x.code === p.code || !x.product_name) return false;
-          if (!organicOnly && (!x.image_front_small_url || !String(Array.isArray(x.brands) ? x.brands[0] || "" : x.brands || "").trim())) return false; /* skip half-entered records */
-          var key = (String(Array.isArray(x.brands) ? x.brands[0] : x.brands || "") + "|" + x.product_name).toLowerCase();
-          if (seen[key] || key.split("|")[1] === pName(p).toLowerCase() && key.split("|")[0] === String((p.brands || "").split(",")[0]).trim().toLowerCase()) return false;
-          seen[key] = 1;
-          if (organicOnly) return true;
-          var f = facts(x);
-          if (nova && f.nova && f.nova > nova) return false;         /* never more processed */
-          if (grade && f.grade && f.grade > grade) return false;     /* never a worse Nutri-Score */
-          if (!(nova && f.nova && f.nova < nova) && !(grade && f.grade && f.grade < grade)) return false;
-          var ai = alertInfo(x);                                    /* nothing your profile rules out */
-          return !(ai && ai.bad.length);
-        });
-      });
-    }
-    function rank(list) {
-      if (organicOnly) return list;
-      var score = function (x) { var f = facts(x); return (f.nova || 3) * 2 + (f.grade ? "abcde".indexOf(f.grade) : 2) - (f.organic ? 1 : 0) + (f.adds ? Math.min(f.adds, 4) * 0.25 : 0); };
-      return list.map(function (x, i) { return [score(x), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (r) { return r[2]; });
-    }
+    function brandOf(x) { return String(Array.isArray(x.brands) ? x.brands[0] || "" : (x.brands || "").split(",")[0]).trim(); }
     function why(x) {
       var f = facts(x), r = [];
       if (nova && f.nova && f.nova < nova) r.push("Less processed");
@@ -2460,48 +2424,133 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       if (myAdds !== null && f.adds !== null && f.adds < myAdds) r.push(f.adds === 0 ? "No additives" : (myAdds - f.adds) + " fewer additive" + (myAdds - f.adds === 1 ? "" : "s"));
       return r.join(" · ");
     }
-    /* Collect from the most specific category outward, staying in the chosen country; only look abroad when that finds nothing */
-    var max = organicOnly ? 4 : 3, picked = [], have = {};
-    function gather(list) {
-      rank(list).forEach(function (x) { if (!have[x.code] && picked.length < max) { have[x.code] = 1; picked.push(x); } });
-    }
-    function collect(i, withCountry) {
-      if (picked.length >= max || i >= (withCountry ? cats.length : Math.min(2, cats.length))) return Promise.resolve();
-      return query(cats[i], withCountry).then(gather).then(function () { return collect(i + 1, withCountry); });
-    }
-    var abroad = false;
-    collect(0, true).then(function () {
-      if (picked.length) return;
-      abroad = true;
-      return collect(0, false);
-    }).then(function () {
-        if (!picked.length) { status.textContent = organicOnly ? "No organic alternatives found in this category yet." : nova && nova < 4 ? "No clearly better pick of this kind found. This one is already less processed than most." : "No better picks found in this category yet."; return; }
-        status.remove();
-        if (!organicOnly && prefsOn().length) wrap.appendChild(el("p", "note", "Picks with a recorded match to your profile are left out. Check each pack if you have an allergy."));
-        if (abroad) wrap.appendChild(el("p", "note", "None recorded for your country, so these may be sold elsewhere."));
-        picked.forEach(function (x) {
-          var b = el("button", "alt");
-          b.type = "button";
-          if (x.image_front_small_url) { var im = el("img"); im.src = x.image_front_small_url; im.alt = ""; im.loading = "lazy"; b.appendChild(im); }
-          var brand = String(Array.isArray(x.brands) ? x.brands[0] : (x.brands || "").split(",")[0]).trim();
-          var txt = el("span", "alt-text");
-          txt.appendChild(el("span", "alt-name", x.product_name + (brand ? " (" + brand + ")" : "")));
-          var reason = organicOnly ? "" : why(x);
-          if (reason) txt.appendChild(el("span", "alt-why", reason));
-          b.appendChild(txt);
-          b.addEventListener("click", function () { $("q").value = x.code; lookupCode(x.code); window.scrollTo(0, 0); });
-          var row = el("div", "alt-row");
-          row.appendChild(b);
-          /* A plain search on Amazon, no affiliate tag: nobody earns anything from this link. */
-          var find = el("a", "find-online", "Find online");
-          find.href = "https://" + (AMAZON_HOST[country] || AMAZON_HOST.us) + "/s?k=" + encodeURIComponent((brand ? brand + " " : "") + x.product_name);
-          find.target = "_blank";
-          find.rel = "noopener noreferrer";
-          find.setAttribute("aria-label", "Find " + x.product_name + " online (opens Amazon in a new tab)");
-          row.appendChild(find);
-          wrap.appendChild(row);
+
+    /* One search: from the most specific category outward, staying in the chosen country; only look abroad when that finds nothing */
+    function find(q, organicOnly, catList) {
+      var max = organicOnly ? 4 : 3, picked = [], have = {};
+      function query(cat, withCountry) {
+        var s = 'categories_tags:"' + cat + '" AND ' + q + (withCountry ? ' AND countries_tags:"' + COUNTRY_TAG[country] + '" AND lang:"en"' : "");
+        return fetchJson(base + encodeURIComponent(s)).then(function (d) {
+          var seen = {};
+          return (d.hits || []).filter(function (x) {
+            if (!x.code || x.code === p.code || !x.product_name) return false;
+            if (!organicOnly && (!x.image_front_small_url || !brandOf(x))) return false; /* skip half-entered records */
+            var key = (brandOf(x) + "|" + x.product_name).toLowerCase();
+            if (seen[key] || key.split("|")[1] === pName(p).toLowerCase() && key.split("|")[0] === String((p.brands || "").split(",")[0]).trim().toLowerCase()) return false;
+            seen[key] = 1;
+            if (!organicOnly) {
+              var f = facts(x);
+              if (nova && f.nova && f.nova > nova) return false;         /* never more processed */
+              if (grade && f.grade && f.grade > grade) return false;     /* never a worse Nutri-Score */
+              if (!(nova && f.nova && f.nova < nova) && !(grade && f.grade && f.grade < grade)) return false;
+            }
+            var ai = alertInfo(x);                                      /* nothing your profile rules out */
+            return !(ai && ai.bad.length);
+          });
         });
-    }).catch(function () { status.textContent = "Alternatives could not load right now."; });
+      }
+      function rank(list) {
+        if (organicOnly) return list;
+        var score = function (x) { var f = facts(x); return (f.nova || 3) * 2 + (f.grade ? "abcde".indexOf(f.grade) : 2) - (f.organic ? 1 : 0) + (f.adds ? Math.min(f.adds, 4) * 0.25 : 0); };
+        return list.map(function (x, i) { return [score(x), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (r) { return r[2]; });
+      }
+      function gather(list) {
+        rank(list).forEach(function (x) { if (!have[x.code] && picked.length < max) { have[x.code] = 1; picked.push(x); } });
+      }
+      function collect(i, withCountry) {
+        if (picked.length >= max || i >= (withCountry ? catList.length : Math.min(2, catList.length))) return Promise.resolve();
+        return query(catList[i], withCountry).then(gather).then(function () { return collect(i + 1, withCountry); });
+      }
+      var abroad = false;
+      return collect(0, true).then(function () {
+        if (picked.length) return;
+        abroad = true;
+        return collect(0, false);
+      }).then(function () { return { picked: picked, abroad: abroad }; });
+    }
+
+    function render(wrap, res, organicOnly) {
+      if (prefsOn().length) wrap.appendChild(el("p", "note", (organicOnly ? "Options" : "Picks") + " with a recorded match to your profile are left out. Check each pack if you have an allergy."));
+      if (res.abroad) wrap.appendChild(el("p", "note", "None recorded for your country, so these may be sold elsewhere."));
+      res.picked.forEach(function (x) {
+        var b = el("button", "alt");
+        b.type = "button";
+        if (x.image_front_small_url) { var im = el("img"); im.src = x.image_front_small_url; im.alt = ""; im.loading = "lazy"; b.appendChild(im); }
+        var brand = brandOf(x);
+        var txt = el("span", "alt-text");
+        txt.appendChild(el("span", "alt-name", x.product_name + (brand ? " (" + brand + ")" : "")));
+        var reason = organicOnly ? "" : why(x);
+        if (reason) txt.appendChild(el("span", "alt-why", reason));
+        b.appendChild(txt);
+        b.addEventListener("click", function () { $("q").value = x.code; lookupCode(x.code); window.scrollTo(0, 0); });
+        var row = el("div", "alt-row");
+        row.appendChild(b);
+        /* A plain search on Amazon, no affiliate tag: nobody earns anything from this link. */
+        var link = el("a", "find-online", "Find online");
+        link.href = "https://" + (AMAZON_HOST[country] || AMAZON_HOST.us) + "/s?k=" + encodeURIComponent((brand ? brand + " " : "") + x.product_name);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.setAttribute("aria-label", "Find " + x.product_name + " online (opens Amazon in a new tab)");
+        row.appendChild(link);
+        wrap.appendChild(row);
+      });
+    }
+
+    /* Organic options, for a non-organic product with no better pick. intro, when given, explains why they show. */
+    function organicFallback(wrap, status, intro) {
+      if (!organicCats.length) { status.textContent = intro || "No organic alternatives found in this category yet."; return Promise.resolve(); }
+      status.textContent = "Looking for organic alternatives…";
+      return find(ORGANIC_WANT, true, organicCats).then(function (res) {
+        if (!res.picked.length) { status.textContent = (intro ? intro + " " : "") + "No organic alternatives found in this category yet."; return; }
+        if (intro) status.textContent = intro; else status.remove();
+        wrap.appendChild(el("p", "note", "Organic doesn't always mean healthier, so compare the labels."));
+        render(wrap, res, true);
+      });
+    }
+    function section(title, statusText) {
+      var wrap = el("div", "alts");
+      wrap.appendChild(el("h3", "", title));
+      var status = el("p", "note", statusText);
+      wrap.appendChild(status);
+      card.insertBefore(wrap, anchor());
+      return { wrap: wrap, status: status };
+    }
+    function failed(s) { return function () { s.status.textContent = "Alternatives could not load right now."; }; }
+
+    if (!want) {
+      if (nova || grade) {
+        var ok = el("div", "alts");
+        ok.appendChild(el("h3", "", "Better picks in this category"));
+        ok.appendChild(el("p", "note", "This is already one of the better picks of its kind: " + (nova ? NOVA_SHORT[nova].toLowerCase() : "") + (nova && grade ? ", " : "") + (grade ? "Nutri-Score " + grade.toUpperCase() : "") + "."));
+        card.insertBefore(ok, anchor());
+      }
+      if (!isOrganic && organicCats.length) {
+        var s0 = section("Organic options in this category", "Looking for organic alternatives…");
+        organicFallback(s0.wrap, s0.status).catch(failed(s0));
+      }
+      return;
+    }
+    if (want === ORGANIC_WANT) {
+      var s1 = section("Organic options in this category", "Looking for organic alternatives…");
+      organicFallback(s1.wrap, s1.status).catch(failed(s1));
+      return;
+    }
+    if (!cats.length) {
+      if (!isOrganic && organicCats.length) {
+        var s2 = section("Organic options in this category", "Looking for organic alternatives…");
+        organicFallback(s2.wrap, s2.status).catch(failed(s2));
+      }
+      return;
+    }
+    /* An ultra-processed product can look one level wider; anything better than that only among its own kind */
+    var s = section("Better picks in this category", "Looking for better picks…");
+    find(want, false, cats.slice(0, nova === 4 || !nova ? 2 : 1)).then(function (res) {
+      if (res.picked.length) { s.status.remove(); render(s.wrap, res, false); return; }
+      var none = nova && nova < 4 ? "No clearly better pick of this kind found. This one is already less processed than most." : "No better picks found in this category yet.";
+      if (isOrganic) { s.status.textContent = none; return; }
+      s.wrap.querySelector("h3").textContent = "Organic options in this category";
+      return organicFallback(s.wrap, s.status, none);
+    }).catch(failed(s));
   }
 
   /* Offline support */
