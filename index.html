@@ -463,8 +463,6 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 .frow .chev { color: var(--muted); }
 .feat-soon { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 14px; font-size: 0.88rem; color: var(--muted); }
 .feat-soon .tag { flex: none; padding: 3px 8px; border-radius: 999px; background: var(--mid-bg); color: var(--mid); font: 500 0.68rem var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; }
-#feats-mini .ics { display: flex; gap: 4px; margin-left: auto; }
-#feats-mini .ics span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--good-bg); color: var(--good); }
 @media (hover: hover) { .ft:hover, .frow:hover { background: var(--good-bg); } }
 @media (prefers-reduced-motion: no-preference) { .ft, .frow { transition: background-color 0.15s ease, transform 0.12s ease; } .ft:active, .frow:active { transform: scale(0.98); } }
 
@@ -549,7 +547,6 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
     </div>
     <section id="feats" aria-labelledby="feats-title">
-      <button type="button" class="frow" id="feats-mini" aria-expanded="false" aria-controls="feats-full" hidden><span class="t"><b>Everything it can do</b></span><span class="ics" aria-hidden="true"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-8 10-10"/></svg></span><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg></span><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg></span></span><span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <div id="feats-full">
         <div class="feats-head"><h2 id="feats-title">What one scan tells you</h2><p>Tap any of these to learn more.</p></div>
         <div class="feat-grid"><button type="button" class="ft" data-feat="organic"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-8 10-10"/></svg></span><b>Is it organic?</b><small>Checks the US, UK, India and Australia organic lists</small></button><button type="button" class="ft" data-feat="inside"><span class="ic y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg></span><b>What's inside</b><small>Additives to watch and how processed it is</small></button><button type="button" class="ft" data-feat="better"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span><b>A better pick</b><small>A cleaner swap, with a link to find it online</small></button><button type="button" class="ft" data-feat="skin"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg></span><b>Skincare too</b><small>Flags ingredients; mineral or chemical sunscreen</small></button><button type="button" class="ft" data-feat="compare"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span><b>Compare two</b><small>Side by side, and which one suits you</small></button><button type="button" class="ft" data-feat="recalls"><span class="ic r"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><b>Recall alerts</b><small>Warns if something you scanned is recalled (US, UK)</small></button></div>
@@ -2698,16 +2695,9 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     out.appendChild(card);
   }
 
-  /* What it does: tiles under the hero. Each opens a short sheet with one action.
-     Once someone has three or more scans, the tiles fold into one line they can open again. */
+  /* What it does: tiles under the hero, shown on every visit. Each opens a short sheet with one action. */
   (function () {
-    var feats = $("feats"), full = $("feats-full"), mini = $("feats-mini"), dlg = $("feat-dlg");
-    if (readHistory().length >= 3) { full.hidden = true; mini.hidden = false; }
-    mini.addEventListener("click", function () {
-      var open = full.hidden;
-      full.hidden = !open;
-      mini.setAttribute("aria-expanded", String(open));
-    });
+    var feats = $("feats"), dlg = $("feat-dlg");
     function tryExample() { var b = $("food-examples").querySelector("button"); if (b) b.click(); }
     function openProfile() { selectTab("food"); var d = $("prefs"); d.open = true; reveal(d); }
     var INFO = {
