@@ -458,6 +458,66 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
 .cmp-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .cmp-actions .textbtn { margin-left: auto; }
 .cmp-share { display: inline-flex; align-items: center; gap: 8px; }
+
+/* What it does: tiles under the hero, folded to one line for regulars */
+.hero .kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hero .kinds li { font: 600 0.8rem var(--font-body); padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: var(--deep-ink); }
+#feats { display: flex; flex-direction: column; gap: 10px; }
+#feats .feats-head h2 { font: 800 1.3rem/1.15 var(--font-display); }
+#feats .feats-head p { margin: 2px 0 0; color: var(--muted); font-size: 0.92rem; }
+.feat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 560px) { .feat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ft { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.ft .ic, .frow .ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--good-bg); color: var(--good); flex: none; }
+.ft .ic.y { background: var(--mid-bg); color: var(--mid); }
+.ft .ic.r { background: var(--bad-bg); color: var(--bad); }
+.ft b { font: 700 0.98rem/1.2 var(--font-display); }
+.ft small { font-size: 0.82rem; line-height: 1.35; color: var(--muted); }
+.frow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.frow .ic { width: 32px; height: 32px; border-radius: 10px; }
+.frow .t { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; color: var(--muted); }
+.frow .t b { display: block; font: 700 0.95rem var(--font-display); color: var(--ink); }
+.frow .chev { color: var(--muted); }
+.feat-soon { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 14px; font-size: 0.88rem; color: var(--muted); }
+.feat-soon .tag { flex: none; padding: 3px 8px; border-radius: 999px; background: var(--mid-bg); color: var(--mid); font: 500 0.68rem var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; }
+@media (hover: hover) { .ft:hover, .frow:hover { background: var(--good-bg); } }
+@media (prefers-reduced-motion: no-preference) { .ft, .frow { transition: background-color 0.15s ease, transform 0.12s ease; } .ft:active, .frow:active { transform: scale(0.98); } }
+
+/* Feature sheet and first-visit tour share the bottom-sheet look of #welcome */
+.sheet-dlg { width: min(100vw, 520px); max-width: 100vw; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--surface); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
+.sheet-dlg::backdrop { background: rgba(10, 20, 14, 0.55); }
+@media (min-width: 600px) { .sheet-dlg { margin: auto; border-radius: 24px; } }
+.feat-body { display: flex; flex-direction: column; gap: 12px; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
+.feat-body h2 { font: 800 1.45rem/1.15 var(--font-display); }
+.feat-body p { margin: 0; color: var(--muted); }
+.feat-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.tour-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 0 calc(16px + env(safe-area-inset-bottom)); }
+.tour-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.tour-track::-webkit-scrollbar { display: none; }
+.tour-step { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; padding: 0 18px; }
+.tour-art { display: flex; align-items: center; justify-content: center; height: 172px; padding: 14px; border-radius: 18px; background: var(--deep); overflow: hidden; }
+.tour-step h2 { font: 800 1.45rem/1.1 var(--font-display); margin: 4px 0 0; }
+.tour-step p { margin: 0; color: var(--muted); }
+.tour-nav { display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+.tour-pips { display: flex; gap: 6px; margin: 0 auto; }
+.tour-pips span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); }
+.tour-pips span.on { width: 20px; background: var(--leaf); }
+.tour-vf { position: relative; display: grid; place-items: center; width: 200px; height: 130px; border: 3px solid var(--sticker); border-radius: 14px; }
+.tour-vf .bars { display: flex; gap: 3px; height: 64px; }
+.tour-vf .bars i { display: block; background: var(--deep-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .tour-vf::after { content: ""; position: absolute; left: 8px; right: 8px; top: 12px; height: 2px; background: var(--sticker); animation: oc-sweep 1.8s ease-in-out infinite alternate; }
+}
+@keyframes oc-sweep { to { top: 112px; } }
+.tour-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 12px; border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 0.84rem; }
+.tour-card .v { display: flex; align-items: center; gap: 8px; font: 700 0.95rem var(--font-display); }
+.tour-card .v .pill { margin-left: auto; padding: 3px 8px; border-radius: 999px; background: var(--good-bg); color: var(--good); font: 500 0.66rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+.tour-f3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tour-f3 div { padding: 6px 8px; border-radius: 10px; background: var(--good-bg); }
+.tour-f3 div.m { background: var(--mid-bg); }
+.tour-f3 div.b { background: var(--bad-bg); }
+.tour-f3 small { display: block; font-size: 0.68rem; color: var(--muted); }
+.tour-f3 strong { font-size: 0.8rem; }
 </style>
 </head>
 <body>
@@ -477,7 +537,7 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
   </header>
 
   <nav class="tabs" role="tablist" id="tablist" aria-label="Sections">
-    <button class="tab" role="tab" id="tab-food" aria-selected="true" aria-controls="panel-food"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8" stroke-width="1.6"/></svg><span>Packaged food</span></button>
+    <button class="tab" role="tab" id="tab-food" aria-selected="true" aria-controls="panel-food"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8" stroke-width="1.6"/></svg><span>Scan</span></button>
     <button class="tab" role="tab" id="tab-produce" aria-selected="false" aria-controls="panel-produce" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-8 10-10"/></svg><span>Fresh produce</span></button>
     <button class="tab" role="tab" id="tab-usda" aria-selected="false" aria-controls="panel-usda" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>USDA list</span></button>
     <button class="tab" role="tab" id="tab-compare" aria-selected="false" aria-controls="panel-compare" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></svg><span>Compare</span></button>
@@ -488,10 +548,11 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     <div id="recalls" hidden></div>
     <div class="hero">
       <div>
-        <div class="eyebrow">Packaged food</div>
-        <h2>What's really in your food?</h2>
+        <div class="eyebrow">Food and skincare</div>
+        <h2>Scan it. See what's really in it.</h2>
       </div>
-      <p class="lead">Scan a barcode to see the additives, how processed it is, whether it's organic, and a better pick.</p>
+      <p class="lead">One barcode scan tells you if it's organic, what's inside, and a better pick.</p>
+      <ul class="kinds" aria-label="Works with"><li>Groceries</li><li>Snacks</li><li>Drinks</li><li>Skincare</li><li>Sunscreen</li></ul>
       <button type="button" id="scan"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8" stroke-width="1.6"/></svg><span id="scan-label">Scan barcode</span></button>
       <div id="viewfinder" hidden>
         <video id="cam" playsinline muted></video>
@@ -502,6 +563,17 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       <button type="button" id="photo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Use a photo instead</span></button>
       <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
     </div>
+    <section id="feats" aria-labelledby="feats-title">
+      <div id="feats-full">
+        <div class="feats-head"><h2 id="feats-title">What one scan tells you</h2><p>Tap any of these to learn more.</p></div>
+        <div class="feat-grid"><button type="button" class="ft" data-feat="organic"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-8 10-10"/></svg></span><b>Is it organic?</b><small>Checks the US, UK, India and Australia organic lists</small></button><button type="button" class="ft" data-feat="inside"><span class="ic y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg></span><b>What's inside</b><small>Additives to watch and how processed it is</small></button><button type="button" class="ft" data-feat="better"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span><b>A better pick</b><small>A cleaner swap, with a link to find it online</small></button><button type="button" class="ft" data-feat="skin"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg></span><b>Skincare too</b><small>Flags ingredients; mineral or chemical sunscreen</small></button><button type="button" class="ft" data-feat="compare"><span class="ic "><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span><b>Compare two</b><small>Side by side, and which one suits you</small></button><button type="button" class="ft" data-feat="recalls"><span class="ic r"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><b>Recall alerts</b><small>Warns if something you scanned is recalled (US, UK)</small></button></div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <button type="button" class="frow" data-feat="produce"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg></span><span class="t"><b>Fresh produce</b>Type the sticker number to see if it's organic</span><span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></span></button>
+          <button type="button" class="frow" data-feat="profile"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span><span class="t"><b>Set what you avoid</b>Allergens, diet or additives, and every scan warns you</span><span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></span></button>
+          <button type="button" class="frow" data-feat="diet"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span><span class="t"><b>Diet and faith</b>Vegetarian, vegan, halal or kosher, from labels and ingredients</span><span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></span></button>
+        </div>
+      </div>
+    </section>
     <form id="lookup-form" class="search" role="search">
       <label class="or" for="q">Or type a barcode or name</label>
       <div style="display:flex;gap:8px">
@@ -721,6 +793,26 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
       <button type="submit" class="go" value="save">Done</button>
     </div>
   </form>
+</dialog>
+<dialog id="feat-dlg" class="sheet-dlg" aria-labelledby="feat-title">
+  <div class="feat-body">
+    <h2 id="feat-title"></h2>
+    <p id="feat-text"></p>
+    <div class="feat-acts">
+      <button type="button" class="textbtn" id="feat-close">Close</button>
+      <button type="button" class="go" id="feat-go"></button>
+    </div>
+  </div>
+</dialog>
+<dialog id="tour" class="sheet-dlg" aria-label="Welcome to Organic Check">
+  <div class="tour-body">
+    <div class="tour-track" id="tour-track" tabindex="0" aria-label="Tour steps"></div>
+    <div class="tour-nav">
+      <button type="button" class="textbtn" id="tour-skip">Skip</button>
+      <div class="tour-pips" id="tour-pips" aria-hidden="true"></div>
+      <button type="button" class="go" id="tour-next" autofocus>Next</button>
+    </div>
+  </div>
 </dialog>
 <script src="barcode-detector.js"></script>
 <script src="additives-data.js"></script>
@@ -2693,17 +2785,92 @@ button.addorder[aria-pressed="true"] { background: var(--leaf); color: var(--lea
     out.appendChild(card);
   }
 
-  /* First launch: offer to set up a profile, once. Not shown over a shared comparison link. */
+  /* What it does: tiles under the hero, shown on every visit. Each opens a short sheet with one action. */
   (function () {
-    var dlg = $("welcome"), seen = true;
+    var feats = $("feats"), dlg = $("feat-dlg");
+    function tryExample() { var b = $("food-examples").querySelector("button"); if (b) b.click(); }
+    function openProfile() { selectTab("food"); var d = $("prefs"); d.open = true; reveal(d); }
+    var INFO = {
+      organic: ["Is it organic?", "Scan a product to see whether it carries an organic label. You can also look up the company in your country's organic list, set by the country picker at the top.", "Search the organic list", function () { selectTab("usda"); }],
+      inside: ["What's inside", "Every scan lists the additives worth knowing about, how processed the food is and its Nutri-Score, from Open Food Facts.", "Try an example", tryExample],
+      better: ["A better pick", "After a scan you get a cleaner pick from the same shelf, or organic options when that's all there is. Each comes with a plain link to find it online.", "Try an example", tryExample],
+      skin: ["Skincare too", "Scan a cream, lotion or sunscreen. It flags ingredients people often avoid and tells you whether a sunscreen is mineral or chemical.", "Scan a product", function () { selectTab("food"); $("scan").click(); }],
+      compare: ["Compare two", "Add two products and see them side by side, with which one suits your profile better and why. You can share the comparison too.", "Open Compare", function () { selectTab("compare"); }],
+      diet: ["Diet and faith", "Choose vegetarian, vegan, halal or kosher in My profile, and every scan shows whether the product fits and why. Halal and kosher count only when a certification label is recorded for the product; anything unclear shows as doubtful, so check the pack for the logo.", "Choose in My profile", openProfile],
+      recalls: ["Recall alerts", "Products you scan are checked against official recall notices in the US and the UK. If one matches, a warning shows at the top of this screen.", "Scan a product", function () { selectTab("food"); $("scan").click(); }]
+    };
+    var act = null;
+    $("feat-go").addEventListener("click", function () { dlg.close(); if (act) act(); });
+    $("feat-close").addEventListener("click", function () { dlg.close(); });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+    Array.prototype.forEach.call(feats.querySelectorAll("[data-feat]"), function (b) {
+      b.addEventListener("click", function () {
+        var k = b.getAttribute("data-feat");
+        if (k === "produce") { selectTab("produce"); return; }
+        if (k === "profile") { openProfile(); return; }
+        var info = INFO[k];
+        $("feat-title").textContent = info[0];
+        $("feat-text").textContent = info[1];
+        $("feat-go").textContent = info[2];
+        act = info[3];
+        if (typeof dlg.showModal === "function") { try { dlg.showModal(); return; } catch (e) {} }
+        act();
+      });
+    });
+  })();
+
+  /* First launch: a short tour, then the profile sheet, once. Not shown over a shared comparison link.
+     Skip ends both; the tour's last button opens the profile sheet. */
+  (function () {
+    var dlg = $("welcome"), tour = $("tour"), seen = true;
     try { seen = !!localStorage.getItem("oc-welcome"); } catch (e) {}
     if (seen || cmpLink || typeof dlg.showModal !== "function") return;
-    drawToggles("ob-allergens", ALLERGENS); drawToggles("ob-faith", FAITH); drawToggles("ob-diet", DIET); drawToggles("ob-avoid", AVOID);
-    dlg.addEventListener("close", function () {
-      try { localStorage.setItem("oc-welcome", "1"); } catch (e) {}
-      drawPrefs();
+    function markSeen() { try { localStorage.setItem("oc-welcome", "1"); } catch (e) {} }
+    function showWelcome() {
+      drawToggles("ob-allergens", ALLERGENS); drawToggles("ob-faith", FAITH); drawToggles("ob-diet", DIET); drawToggles("ob-avoid", AVOID);
+      dlg.addEventListener("close", function () { markSeen(); drawPrefs(); });
+      try { dlg.showModal(); } catch (e) { markSeen(); }
+    }
+    var bars = [3, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 3, 1, 2, 1, 3, 1, 2].map(function (w) { return '<i style="width:' + w + 'px"></i>'; }).join("");
+    var ICO = {
+      swap: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>',
+      bell: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>',
+      user: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>'
+    };
+    var STEPS = [
+      ["Scan any barcode", "Food, drinks, skincare or sunscreen. Or snap a photo of the label.", '<div class="tour-vf"><div class="bars">' + bars + "</div></div>"],
+      ["Get a straight answer", "Whether it's organic, how processed it is, and the additives worth knowing about.", '<div class="tour-card"><div class="v">Example: a granola bar<span class="pill">Organic</span></div><div class="tour-f3"><div class="b"><small>Processing</small><strong>Ultra</strong></div><div class="m"><small>Additives</small><strong>2 to watch</strong></div><div><small>Nutri-Score</small><strong>B</strong></div></div></div>'],
+      ["Find something better", "See a cleaner pick, or put two products side by side to see which suits you.", '<div class="tour-card"><div class="v" style="color:var(--good)">' + ICO.swap + '<span style="color:var(--ink)">Better pick</span><span class="pill">Organic</span></div><div>Plain rolled oats, no additives</div><div style="color:var(--leaf);font-weight:700">Find online</div></div>'],
+      ["Make it yours", "Tell it what you avoid and every scan warns you. A recall on something you scanned shows up on top.", '<div class="tour-card"><div class="v" style="color:var(--bad)">' + ICO.bell + "Recall on a product you scanned</div><div>Tap to see the batch and what to do.</div>" + '<div class="v" style="color:var(--mid)">' + ICO.user + "Contains peanuts, which you avoid</div></div>"]
+    ];
+    var track = $("tour-track"), pips = $("tour-pips"), next = $("tour-next"), cur = 0, finishing = false;
+    track.innerHTML = STEPS.map(function (s, i) {
+      return '<div class="tour-step" role="group" aria-label="Step ' + (i + 1) + " of " + STEPS.length + '"><div class="tour-art" aria-hidden="true">' + s[2] + "</div><h2>" + s[0] + "</h2><p>" + s[1] + "</p></div>";
+    }).join("");
+    pips.innerHTML = STEPS.map(function () { return "<span></span>"; }).join("");
+    function show(i) {
+      cur = i;
+      Array.prototype.forEach.call(pips.children, function (p, j) { p.className = j === i ? "on" : ""; });
+      next.textContent = i === STEPS.length - 1 ? "Set what I avoid" : "Next";
+    }
+    function go(i) {
+      var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({ left: track.clientWidth * i, behavior: calm ? "auto" : "smooth" });
+      show(i);
+    }
+    track.addEventListener("scroll", function () { var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (i !== cur && i >= 0 && i < STEPS.length) show(i); }, { passive: true });
+    track.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" && cur < STEPS.length - 1) { e.preventDefault(); go(cur + 1); }
+      if (e.key === "ArrowLeft" && cur > 0) { e.preventDefault(); go(cur - 1); }
     });
-    try { dlg.showModal(); } catch (e) {}
+    next.addEventListener("click", function () {
+      if (cur < STEPS.length - 1) { go(cur + 1); return; }
+      finishing = true; tour.close();
+    });
+    $("tour-skip").addEventListener("click", function () { tour.close(); });
+    tour.addEventListener("close", function () { if (finishing) showWelcome(); else markSeen(); });
+    show(0);
+    try { tour.showModal(); } catch (e) { showWelcome(); }
   })();
 
   var cmpReady = true;
